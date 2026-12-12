@@ -10,6 +10,14 @@ you can adapt it to yours. Everything site-specific lives in one
 
 See the architecture diagram below.
 
+![Home Lab Status dashboard](docs/screenshot.png)
+
+*Demo screenshot — all names and addresses are fictional.*
+
+![Links tab](docs/screenshot-links.png)
+
+*The Links tab — Internal and Tailscale addresses side by side (fictional data).*
+
 ## Features
 
 - **Device status** — every configured device is pinged in parallel; online
@@ -148,6 +156,25 @@ is optional and independent — skip a step and the related panel, button, or
 column simply stays off. `config.example.json` is ordered to match these
 steps, and each step below names the exact config keys it uses, how to
 verify it, and what happens if you skip it.
+
+### Feature toggles (`features`)
+
+Every optional subsystem has an ON/OFF switch in the top-level `features`
+object. Set one to `false` and the server skips that subsystem entirely
+(no queries, endpoints return 404) while the page hides its panel, tab, or
+buttons. Missing keys default to `true`, so older configs keep working.
+The current flags are reported in `/api/status` as `features`.
+
+| Flag | Step | `false` means |
+|---|---|---|
+| `proxmox_reporter` | 2 | No host/VM stats or VM lists; `/stats` and Proxmox power-off disabled |
+| `nas_snmp` | 3 | No SNMP queries; NAS rows show On/Off only |
+| `nas_poweroff` | 3 | NAS power-off endpoint and button disabled (WOL unaffected) |
+| `ups` | 4 | No NUT queries; UPS panel, charts, and energy totals hidden |
+| `cost_estimate` | 5 | kWh still shown; all dollar figures and rate legend omitted |
+| `utility_import` | 6 | Whole-house file ignored; House–Lab table hidden |
+| `links_tab` | 7 | Links tab hidden; no links sent to the page |
+| `tailscale_buttons` | 8 | TS address lines, Open (Tailscale) buttons, and the Links Tailscale column hidden |
 
 ### Step 1 — Core status page (Required)
 
@@ -392,6 +419,9 @@ the script runs `shutdown -h now`. `report-boot.sh` POSTs `/boot` at boot
 | `report-stats.sh` | Proxmox host reporter (stats + power-off poll) |
 | `report-boot.sh` | Boot-completion reporter |
 | `config.example.json` | Configuration template — copy to `config.json` |
+| `config.demo.json` | Fictional demo configuration used for the screenshots (Atlas/Bravo hosts, 192.168.7.x) — handy for a first look |
+| `utility-daily.demo.json` | Fictional whole-house daily totals matching the demo config |
+| `docs/screenshot*.png` | Demo screenshots (all data fictional) |
 | `utility-daily.example.json` | Format example for whole-house daily totals |
 | `systemd/*.service` | Units for the server, logger, and boot reporter |
 
