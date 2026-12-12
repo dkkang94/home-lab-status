@@ -63,35 +63,264 @@ def send_wol(mac_hex):
     sk.close()
 
 
-def nas_stats(ip):
-    """Synology-style NAS stats via SNMP (host CPU + volume usage)."""
+# ---- NAS SNMP profiles -----------------------------------------------------
+# Per-device "nas_profile": synology | qnap | truenas | unraid | omv |
+# asustor | generic. Default "synology" (backward compatible). The parsers
+# below are pure functions over snmpwalk text so they can be unit-tested
+# (see tests/test_nas_parsers.py).
+
+OID_HR_CPU = ".1.3.6.1.2.1.25.3.3.1.2"            # HOST-RESOURCES hrProcessorLoad
+OID_HR_STORAGE = ".1.3.6.1.2.1.25.2.3.1"          # HOST-RESOURCES hrStorageTable
+OID_UCD_MEM = ".1.3.6.1.4.1.2021.4"               # UCD-SNMP memory (.5 total KB, .6 avail KB)
+OID_SYNOLOGY_VOL = ".1.3.6.1.4.1.6574.3.1.1"      # Synology volume table
+OID_QNAP_VOL = ".1.3.6.1.4.1.24681.1.2.17.1"      # QNAP systemVolumeTable (sizes may be "3.61 TB")
+OID_QNAP_VOL_EX = ".1.3.6.1.4.1.24681.1.3.17.1"   # QNAP systemVolumeTableEx (sizes in bytes)
+OID_QNAP_CPU = ".1.3.6.1.4.1.24681.1.3.1.0"       # QNAP systemCPU_UsageEX scalar
+OID_QNAP_MEM = ".1.3.6.1.4.1.24681.1.3"           # QNAP mem scalars (.2 total, .3 free, bytes)
+
+NAS_PROFILES = ("synology", "qnap", "truenas", "unraid", "omv", "asustor", "generic")
+
+# Default SSH power-off command per profile. A device's poweroff.command in
+# config.json always overrides these.
+PROFILE_POWEROFF_DEFAULTS = {
+    "synology": "sudo -n poweroff",
+    "qnap": "sudo -n /sbin/poweroff",
+    "truenas": "sudo -n shutdown -p now",
+    "unraid": "poweroff",
+    "omv": "sudo -n poweroff",
+    "asustor": "sudo -n poweroff",
+    "generic": "sudo -n poweroff",
+}
+
+_HR_STORAGE_KEEP_TYPES = {".1.3.6.1.2.1.25.2.1.4",   # FixedDisk
+                          ".1.3.6.1.2.1.25.2.1.9",   # FlashMemory
+                          ".1.3.6.1.2.1.25.2.1.10"}  # NetworkDisk
+_HR_STORAGE_SKIP_DESCR = ("physical memory", "virtual memory", "cached memory",
+                          "shared memory", "buffers", "swap")
+_HR_STORAGE_SKIP_PREFIX = ("/dev/loop", "/dev/shm", "/run", "/sys", "/proc", "/snap/")
+
+
+def _snmp_value(raw):
+    """Strip the 'TYPE: ' prefix and quotes from an snmpwalk value."""
+    v = raw.split(": ", 1)[-1].strip()
+    return v.strip('"')
+
+
+def parse_snmp_table(text, table_prefix):
+    """Parse snmpwalk output for one table into {index: {column: value}}.
+
+    Handles both numeric OIDs and symbolic prefixes (e.g.
+    SNMPv2-SMI::enterprises.24681... or HOST-RESOURCES-MIB::hrStorageDescr.31)
+    by matching on the trailing column.index components.
+    """
+    rows = {}
+    prefix_parts = [p for p in table_prefix.strip(".").split(".") if p]
+    for line in text.splitlines():
+        if " = " not in line:
+            continue
+        oid, val = line.split(" = ", 1)
+        oid = oid.strip()
+        # numeric form: keep only the dotted tail after the last '::' or '.'
+        tail = oid.rsplit("::", 1)[-1]
+        nums = [p for p in tail.split(".") if p.isdigit()]
+        if len(nums) < 2:
+            continue
+        # the row index is the last numeric component; column is before it,
+        # unless the symbolic form puts the column name in the tail.
+        col = idx = None
+        if len(nums) >= 2 and ("." + ".".join(nums)).endswith("." + nums[-1]):
+            idx = int(nums[-1])
+            col = int(nums[-2]) if len(nums) >= 2 else None
+        if col is None or idx is None:
+            continue
+        # When the walk was scoped to one table, column.index are the last
+        # two numeric components in numeric output; symbolic output keeps
+        # the column name, handled by the caller-specific parsers below.
+        rows.setdefault(idx, {})[col] = _snmp_value(val)
+    return rows
+
+
+def parse_cpu_load(text):
+    """Average hrProcessorLoad values from -Oqv or full snmpwalk output."""
+    vals = []
+    for line in text.splitlines():
+        v = _snmp_value(line.rsplit(" = ", 1)[-1]) if " = " in line else line.strip()
+        if v.isdigit():
+            vals.append(int(v))
+    return round(sum(vals) / len(vals)) if vals else None
+
+
+def _mem_dict(total_bytes, avail_bytes):
+    if not total_bytes or avail_bytes is None or avail_bytes > total_bytes:
+        return None
+    used = total_bytes - avail_bytes
+    return {"used_gb": round(used / 1e9, 1), "total_gb": round(total_bytes / 1e9, 1),
+            "pct": round(used / total_bytes * 100, 1)}
+
+
+def parse_ucd_memory(text):
+    """UCD-SNMP memTotalReal (.2021.4.5.0) / memAvailReal (.2021.4.6.0), in KB."""
+    total = avail = None
+    for line in text.splitlines():
+        if " = " not in line:
+            continue
+        oid, val = line.split(" = ", 1)
+        v = _snmp_value(val)
+        if not v.isdigit():
+            continue
+        if oid.rstrip().endswith(".4.5.0") or "memTotalReal" in oid:
+            total = int(v) * 1024
+        elif oid.rstrip().endswith(".4.6.0") or "memAvailReal" in oid:
+            avail = int(v) * 1024
+    return _mem_dict(total, avail)
+
+
+def parse_qnap_memory(text):
+    """QNAP systemTotalMemEX (.1.3.2.0) / systemFreeMemEX (.1.3.3.0), bytes."""
+    total = free = None
+    for line in text.splitlines():
+        if " = " not in line:
+            continue
+        oid, val = line.split(" = ", 1)
+        v = _snmp_value(val)
+        if not v.isdigit():
+            continue
+        if oid.rstrip().endswith(".1.3.2.0") or "systemTotalMem" in oid:
+            total = int(v)
+        elif oid.rstrip().endswith(".1.3.3.0") or "systemFreeMem" in oid:
+            free = int(v)
+    return _mem_dict(total, free)
+
+
+def _volume(name, used_bytes, total_bytes):
+    if not total_bytes or used_bytes is None or used_bytes < 0:
+        return None
+    return {"name": name, "used_tb": round(used_bytes / 1e12, 2),
+            "total_tb": round(total_bytes / 1e12, 2),
+            "pct": round(used_bytes / total_bytes * 100, 1)}
+
+
+def parse_synology_volumes(text):
+    """Synology volume table: col 2 name, col 4 free bytes, col 5 total bytes."""
+    volumes = []
+    for v in parse_snmp_table(text, OID_SYNOLOGY_VOL).values():
+        name = v.get(2, "")
+        if not name.startswith("Volume"):
+            continue
+        try:
+            total = int(v.get(5, 0)); used = total - int(v.get(4, 0))
+        except ValueError:
+            continue
+        vol = _volume(name, used, total)
+        if vol:
+            volumes.append(vol)
+    return sorted(volumes, key=lambda x: x["name"])
+
+
+def parse_hr_storage(text):
+    """HOST-RESOURCES hrStorageTable: 2 type, 3 descr, 4 alloc units,
+    5 size (units), 6 used (units). Real filesystems only."""
+    volumes = []
+    seen = set()
+    for v in parse_snmp_table(text, OID_HR_STORAGE).values():
+        descr = (v.get(3) or "").strip()
+        stype = (v.get(2) or "").strip()
+        try:
+            units = int(v.get(4, 0)); size = int(v.get(5, 0)); used = int(v.get(6, 0))
+        except ValueError:
+            continue
+        if not descr or not units or not size or descr in seen:
+            continue
+        low = descr.lower()
+        if any(s in low for s in _HR_STORAGE_SKIP_DESCR):
+            continue
+        if descr.startswith(_HR_STORAGE_SKIP_PREFIX):
+            continue
+        if stype and stype not in _HR_STORAGE_KEEP_TYPES and not descr.startswith("/"):
+            continue
+        seen.add(descr)
+        vol = _volume(descr, used * units, size * units)
+        if vol:
+            volumes.append(vol)
+    return sorted(volumes, key=lambda x: x["name"])
+
+
+_SIZE_UNITS = {"B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12, "PB": 1e15,
+               "KIB": 1024, "MIB": 1024 ** 2, "GIB": 1024 ** 3, "TIB": 1024 ** 4}
+
+
+def parse_size_bytes(s):
+    """Parse a byte count or a human size like '3.61 TB' / '500 GB'."""
+    if s is None:
+        return None
+    s = str(s).strip().strip('"')
+    m = re.match(r"^([\d.,]+)\s*([A-Za-z]{0,3})$", s)
+    if not m:
+        return None
     try:
-        out = subprocess.run(["snmpwalk", "-v2c", "-c", SNMP_COMMUNITY, "-Oqv", "-t", "2", "-r", "0", ip,
-                              ".1.3.6.1.2.1.25.3.3.1.2"], capture_output=True, text=True, timeout=6).stdout
-        cpus = [int(x) for x in out.split() if x.strip().isdigit()]
-        if not cpus:
+        num = float(m.group(1).replace(",", ""))
+    except ValueError:
+        return None
+    unit = m.group(2).upper()
+    if not unit:
+        return int(num)
+    mult = _SIZE_UNITS.get(unit)
+    return int(num * mult) if mult else None
+
+
+def parse_qnap_volumes(text):
+    """QNAP volume tables: col 2 descr, col 4 total, col 5 free.
+    Works for systemVolumeTable (human-size strings) and the EX table
+    (byte counters)."""
+    volumes = []
+    for v in parse_snmp_table(text, OID_QNAP_VOL).values():
+        total = parse_size_bytes(v.get(4))
+        free = parse_size_bytes(v.get(5))
+        if not total or free is None:
+            continue
+        name = (v.get(2) or "Volume").strip().strip("[]") or "Volume"
+        vol = _volume(name, total - free, total)
+        if vol:
+            volumes.append(vol)
+    return sorted(volumes, key=lambda x: x["name"])
+
+
+def snmp_walk(ip, oid, qv=False):
+    cmd = ["snmpwalk", "-v2c", "-c", SNMP_COMMUNITY, "-On", "-t", "2", "-r", "0"]
+    if qv:
+        cmd.append("-Oqv")
+    cmd += [ip, oid]
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=6).stdout
+    except Exception:
+        return ""
+
+
+def nas_stats(ip, profile="synology"):
+    """NAS stats via SNMP per nas_profile: CPU, memory (when available),
+    and per-volume usage. Returns None when nothing could be read."""
+    if profile not in NAS_PROFILES:
+        profile = "synology"
+    try:
+        cpu = parse_cpu_load(snmp_walk(ip, OID_HR_CPU, qv=True))
+        if cpu is None and profile == "qnap":
+            cpu = parse_cpu_load(snmp_walk(ip, OID_QNAP_CPU, qv=True))
+        mem = parse_ucd_memory(snmp_walk(ip, OID_UCD_MEM))
+        if mem is None and profile == "qnap":
+            mem = parse_qnap_memory(snmp_walk(ip, OID_QNAP_MEM))
+        if profile == "synology":
+            volumes = parse_synology_volumes(snmp_walk(ip, OID_SYNOLOGY_VOL))
+        elif profile == "qnap":
+            volumes = parse_qnap_volumes(snmp_walk(ip, OID_QNAP_VOL_EX))
+            if not volumes:
+                volumes = parse_qnap_volumes(snmp_walk(ip, OID_QNAP_VOL))
+            if not volumes:
+                volumes = parse_hr_storage(snmp_walk(ip, OID_HR_STORAGE))
+        else:  # truenas, unraid, omv, asustor, generic
+            volumes = parse_hr_storage(snmp_walk(ip, OID_HR_STORAGE))
+        if cpu is None and mem is None and not volumes:
             return None
-        vols = {}
-        out = subprocess.run(["snmpwalk", "-v2c", "-c", SNMP_COMMUNITY, "-t", "2", "-r", "0", ip,
-                              ".1.3.6.1.4.1.6574.3.1.1"], capture_output=True, text=True, timeout=6).stdout
-        for line in out.splitlines():
-            try:
-                oid, val = line.split(" = ", 1)
-                parts = oid.rsplit(".", 2)
-                col, idx = int(parts[-2]), int(parts[-1])
-                vols.setdefault(idx, {})[col] = val.split(": ", 1)[-1].strip().strip('"')
-            except Exception:
-                pass
-        volumes = []
-        for v in vols.values():
-            name = v.get(2, "")
-            if name.startswith("Volume"):
-                total = int(v.get(5, 0)); used = total - int(v.get(4, 0))
-                if total:
-                    volumes.append({"name": name, "used_tb": round(used / 1e12, 2),
-                                    "total_tb": round(total / 1e12, 2),
-                                    "pct": round(used / total * 100, 1)})
-        return {"cpu": round(sum(cpus) / len(cpus)), "volumes": sorted(volumes, key=lambda x: x["name"])}
+        return {"cpu": cpu, "mem": mem, "volumes": volumes, "profile": profile}
     except Exception:
         return None
 
@@ -234,7 +463,8 @@ def build_devices():
                 "online": on, "wol": bool(dev.get("wol") and wol_mac(dev)),
                 "wol_time": dev.get("wol_time", ""), "poweroff_time": dev.get("poweroff_time", ""),
                 "mac": dev.get("mac", ""),
-                "nas": nas_stats(dev["ip"]) if (feat("nas_snmp") and dev.get("type") == "nas" and on) else None,
+                "nas_profile": dev.get("nas_profile", "synology") if dev.get("type") == "nas" else "",
+                "nas": nas_stats(dev["ip"], dev.get("nas_profile", "synology")) if (feat("nas_snmp") and dev.get("type") == "nas" and on) else None,
                 "stats": host_stats(dev["ip"]) if feat("proxmox_reporter") else None}
     with ThreadPoolExecutor(max_workers=max(len(DEVICES), 1)) as ex:
         return list(ex.map(one, DEVICES))
@@ -302,7 +532,7 @@ class H(BaseHTTPRequestHandler):
                                   "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new",
                                   "-o", "ConnectTimeout=10",
                                   "%s@%s" % (po.get("user", "root"), dev["ip"]),
-                                  po.get("command", "poweroff")])
+                                  po.get("command") or PROFILE_POWEROFF_DEFAULTS.get(dev.get("nas_profile", "synology"), "poweroff")])
             self.send_response(200); self.end_headers(); self.wfile.write(b"sent\n"); return
         if self.path.startswith("/wol/"):
             dev = find_device(unquote(self.path[5:]))

@@ -56,6 +56,7 @@
       "ip": "192.168.1.30",
       "mac": "XX:XX:XX:XX:XX:XX",
       "name": "NAS 1",
+      "nas_profile": "synology",
       "poweroff": {
         "command": "sudo -n poweroff",
         "key": "~/.ssh/id_ed25519_nas",
@@ -74,9 +75,18 @@
       "ip": "192.168.1.31",
       "mac": "XX:XX:XX:XX:XX:XX",
       "name": "NAS 2",
+      "nas_profile": "truenas",
+      "poweroff": {
+        "command": "sudo -n shutdown -p now",
+        "key": "~/.ssh/id_ed25519_nas",
+        "method": "ssh",
+        "user": "admin"
+      },
+      "poweroff_time": "~2 min",
       "type": "nas",
-      "url": "https://192.168.1.31:5001",
-      "wol": false
+      "url": "https://192.168.1.31/",
+      "wol": true,
+      "wol_time": "~3 min"
     }
   ],
   "_step2_hosts": "Step 2 (optional): Proxmox host groups + reporters. Add one group per Proxmox host — any number of hosts works. Each host runs report-stats.sh with COMMAND_ID matching its device poweroff.command_id.",
@@ -94,7 +104,7 @@
       "label": "NAS"
     }
   ],
-  "_step3_nas": "Step 3 (optional): NAS SNMP monitoring. NAS power-off is the per-device poweroff block above (SSH key + restricted sudoers on the NAS).",
+  "_step3_nas": "Step 3 (optional): NAS SNMP monitoring. Set each NAS device's nas_profile (synology | qnap | truenas | unraid | omv | asustor | generic; default synology) so the right SNMP tables are read. NAS power-off is the per-device poweroff block above; if command is omitted, the profile default is used (synology/omv/asustor/generic: sudo -n poweroff; qnap: sudo -n /sbin/poweroff; truenas: sudo -n shutdown -p now; unraid: poweroff as root).",
   "snmp_community": "public",
   "_step4_ups": "Step 4 (optional): UPS via NUT. name@host:port of your NUT server; nominal_watts = your UPS watt rating (watts are estimated as load% x nominal_watts). Remove the whole ups block to disable the UPS panel.",
   "ups": {

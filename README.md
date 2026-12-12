@@ -27,13 +27,17 @@ See the architecture diagram below.
   posts CPU, RAM, storage usage, and the VM list (templates excluded, running
   VMs first, VM IPs via QEMU guest agent with ARP fallback) once a minute.
   Click a host name to expand its VMs; filter All / Running / Stopped.
-- **NAS stats over SNMP** — CPU load and per-volume usage for
-  Synology-style NAS units (standard host-resources MIB + Synology volume MIB).
+- **NAS stats over SNMP** — CPU load, memory (where the platform reports
+  it), and per-volume usage for Synology, QNAP, TrueNAS, Unraid,
+  OpenMediaVault, Asustor, and generic Linux NAS units, selected per
+  device with `nas_profile` (vendor volume MIBs where they exist, standard
+  HOST-RESOURCES/UCD MIBs otherwise).
 - **Wake-on-LAN** — magic-packet wake buttons with your own expected boot-time
   labels (e.g. `WOL (~10 min)`).
 - **Power off** — two browser confirmations, then either:
-  - NAS: SSH with a dedicated key running a single `sudo -n poweroff`
-    (passwordless sudo restricted to that one command), or
+  - NAS: SSH with a dedicated key running one restricted power-off command
+    (per-platform default, e.g. `sudo -n poweroff`; passwordless sudo
+    restricted to that one command where sudo is used), or
   - Proxmox host: a one-shot command flag the host's reporter polls and
     consumes before running `shutdown -h now`.
 - **UPS panel (NUT)** — model, status, battery, load, estimated current power,
@@ -334,27 +338,30 @@ curl -s http://127.0.0.1:8898/api/status | python3 -c "import sys,json; [print(d
 **Feature flags:** `features.nas_snmp` (monitoring) and
 `features.nas_poweroff` (power-off button/endpoint).
 
-- **Configure:** `snmp_community` (read-only SNMPv2c community). For
-  power-off, the per-device block
-  `poweroff: {"method": "ssh", "user": ..., "key": ..., "command": "sudo -n poweroff"}`.
+Supported NAS platforms, selected per device with `nas_profile`:
 
-**Run on: Each NAS (web UI)** — enable SNMP and SSH (wording varies by
-vendor; Synology DSM shown):
+| `nas_profile` | Platform | SNMP data used | Default power-off command |
+|---|---|---|---|
+| `synology` | Synology DSM | Host CPU + Synology volume MIB | `sudo -n poweroff` |
+| `qnap` | QNAP QTS / QuTS hero | Host CPU + QNAP volume table (EX bytes, legacy human sizes, hrStorage fallback) | `sudo -n /sbin/poweroff` |
+| `truenas` | TrueNAS SCALE / CORE | Host CPU + hrStorage volumes + UCD memory | `sudo -n shutdown -p now` |
+| `unraid` | Unraid | Host CPU + hrStorage volumes + UCD memory | `poweroff` (as root) |
+| `omv` | OpenMediaVault | Host CPU + hrStorage volumes + UCD memory | `sudo -n poweroff` |
+| `asustor` | Asustor ADM | Host CPU + hrStorage volumes + UCD memory | `sudo -n poweroff` |
+| `generic` | Any Linux NAS (Debian/Ubuntu/…) | Host CPU + hrStorage volumes + UCD memory | `sudo -n poweroff` |
 
-```text
-DSM → Control Panel → Terminal & SNMP → SNMP: enable SNMP service,
-SNMPv2c community = <community> (read-only). Apply.
-DSM → Control Panel → Terminal & SNMP → Terminal: enable SSH service (port 22). Apply.
-DSM → Control Panel → User & Group: make sure the power-off user (e.g. nasuser) exists,
-and user home service is enabled so ~/.ssh works.
-```
+- **Configure:** `snmp_community` (read-only SNMPv2c community; v2c strings
+  are cleartext — use a read-only community and restrict SNMP to the status
+  server where the platform allows it), per-device `nas_profile` (default
+  `synology`), and the per-device power-off block
+  `poweroff: {"method": "ssh", "user": ..., "key": ..., "command": ...}`.
+  If `command` is omitted, the profile default above is used; an explicit
+  `command` always wins.
+- **Memory bar:** when the NAS answers UCD-SNMP memory OIDs (most Linux-based
+  platforms) or the QNAP memory scalars, the row also shows a RAM bar. If a
+  platform doesn't answer them, the bar is simply omitted.
 
-**Run on: Status server** — verify SNMP answers. Replace `<community>`
-and `<nas-ip>`:
-
-```bash
-snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2
-```
+First create the dedicated key once; every platform subsection below uses it.
 
 **Run on: Status server** — create a dedicated SSH key for NAS power-off
 (press Enter for no passphrase; this key must work unattended):
@@ -364,9 +371,33 @@ ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_nas -C "home-lab-status-nas-poweroff"
 cat ~/.ssh/id_ed25519_nas.pub
 ```
 
+Then follow the subsection for your platform. Each ends with the same two
+tests from the status server: a harmless `sudo -n -l` check (or the
+platform equivalent) and, only when ready, one real power-off + WOL wake.
+
+#### Synology DSM (`nas_profile: synology`)
+
+**Run on: Each NAS (web UI)** — enable SNMP, SSH, and Wake on LAN:
+
+```text
+DSM → Control Panel → Terminal & SNMP → SNMP: enable SNMP service,
+SNMPv2c community = <community> (read-only). Apply.
+DSM → Control Panel → Terminal & SNMP → Terminal: enable SSH service (port 22). Apply.
+DSM → Control Panel → User & Group: make sure the power-off user (e.g. nasuser) exists,
+and user home service is enabled so ~/.ssh works.
+DSM → Control Panel → Hardware & Power → Power Recovery: enable Wake on LAN.
+```
+
+**Run on: Status server** — verify SNMP answers. Replace `<community>`
+and `<nas-ip>`:
+
+```bash
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.4.1.6574.3.1.1.2
+```
+
 **Run on: Each NAS (SSH)** — install the public key for the power-off user.
-Replace `<public-key-line>` with the full line printed above, and
-`<nas-user>` with that user's name:
+Replace `<public-key-line>` with the full line printed above:
 
 ```bash
 mkdir -p ~/.ssh
@@ -399,9 +430,308 @@ ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n -l'
 ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n poweroff'
 ```
 
-- **Verify:** the NAS row shows CPU and per-volume bars; the harmless
-  `sudo -n -l` test lists only `/sbin/poweroff`; then test power-off once
-  from the page and wake the NAS with WOL.
+Note: DSM updates can reset `/etc/sudoers.d/`; re-run the sudoers block if
+power-off stops working after a DSM update.
+
+#### QNAP QTS (`nas_profile: qnap`)
+
+QTS SSH login is limited to the `admin` account, which is root-equivalent;
+the default command `sudo -n /sbin/poweroff` works whether or not `sudo`
+is actually required on your firmware. If your QTS build has no `sudo`,
+set `poweroff.command` to `/sbin/poweroff`.
+
+**Run on: Each NAS (web UI)** — enable SNMP, SSH, and Wake on LAN:
+
+```text
+QTS → Control Panel → System → SNMP: enable SNMP service, SNMPv2c
+community = <community>, port 161. Apply.
+QTS → Control Panel → Network & File Services → Telnet/SSH: enable SSH
+(port 22). Apply.
+QTS → Control Panel → System → Power → Power Recovery: enable Wake on LAN
+(if present on your model; otherwise enable WOL in the NAS BIOS/UEFI).
+```
+
+**Run on: Status server** — verify SNMP answers, including the QNAP volume
+table. Replace `<community>` and `<nas-ip>`:
+
+```bash
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.4.1.24681.1.3.17.1.2
+```
+
+**Run on: Each NAS (SSH)** — log in as `admin` and install the public key.
+Replace `<public-key-line>`:
+
+```bash
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+echo '<public-key-line>' >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+```
+
+**Run on: Status server** — harmless test: key login as admin works (this
+does **not** shut anything down). Replace `<nas-ip>`:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas admin@<nas-ip> 'id; command -v sudo poweroff'
+```
+
+**Run on: Status server** — only when ready for a real test: this **does**
+power the NAS off. Wake it with the WOL button afterward:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas admin@<nas-ip> 'sudo -n /sbin/poweroff'
+```
+
+Note: if the key stops working after a QTS reboot/update (the admin home
+can be reset on some models), copy the same `authorized_keys` content to
+`/etc/config/ssh/authorized_keys`, which lives on the persistent config
+partition.
+
+#### TrueNAS SCALE / CORE (`nas_profile: truenas`)
+
+TrueNAS manages SSH keys through its middleware: paste the key in the web
+UI — do **not** hand-edit `authorized_keys` on the NAS, it will be
+overwritten. Use the `admin` user (SCALE) or a user you created (CORE)
+with sudo allowed for the shutdown command.
+
+**Run on: Each NAS (web UI)** — enable SNMP, SSH, and the sudo command:
+
+```text
+TrueNAS → System Settings → Services: enable SNMP (set community =
+<community>) and enable SSH. Set both to start automatically.
+TrueNAS → Credentials → Local Users → admin (or your user): paste the
+status server's public key line into "SSH Public Key"; enable
+"Allow Sudo"; in "Sudo Commands" add: /usr/sbin/shutdown
+Wake on LAN: enable it in the machine's BIOS/UEFI NIC settings
+(TrueNAS has no WOL toggle in the UI).
+```
+
+**Run on: Status server** — verify SNMP answers. Replace `<community>`
+and `<nas-ip>`:
+
+```bash
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.2.3.1.3
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.4.1.2021.4.5
+```
+
+**Run on: Status server** — harmless test: key login works and sudo lists
+the shutdown command (this does **not** shut anything down). Replace
+`<nas-user>` and `<nas-ip>`:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n -l'
+```
+
+**Run on: Status server** — only when ready for a real test: this **does**
+power the NAS off. Wake it with the WOL button afterward:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n shutdown -p now'
+```
+
+#### Unraid (`nas_profile: unraid`)
+
+Unraid SSH is root login. `/root` is a ramdisk, so keys must live on the
+flash drive (`/boot/config/ssh/authorized_keys`) to survive reboots; the
+block below installs the key in both places. Unraid does not ship an SNMP
+agent in all versions — if there is no SNMP service under Settings,
+install the **SNMP** plugin from Community Applications first.
+
+**Run on: Each NAS (web UI)** — enable SSH and SNMP:
+
+```text
+Unraid → Settings → Management Access: enable SSH (port 22).
+Unraid → Apps (Community Applications): install the SNMP plugin if
+Settings has no SNMP service; then enable it and set community = <community>.
+Wake on LAN: enable it in the machine's BIOS/UEFI NIC settings.
+```
+
+**Run on: Each NAS (SSH)** — log in as `root` and install the public key
+persistently. Replace `<public-key-line>`:
+
+```bash
+mkdir -p /boot/config/ssh ~/.ssh
+echo '<public-key-line>' >> /boot/config/ssh/authorized_keys
+cp /boot/config/ssh/authorized_keys ~/.ssh/authorized_keys
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/authorized_keys /boot/config/ssh/authorized_keys
+```
+
+**Run on: Status server** — verify SNMP answers. Replace `<community>`
+and `<nas-ip>`:
+
+```bash
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.2.3.1.3
+```
+
+**Run on: Status server** — harmless test: root key login works (this does
+**not** shut anything down). Replace `<nas-ip>`:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas root@<nas-ip> 'id; command -v poweroff powerdown'
+```
+
+**Run on: Status server** — only when ready for a real test: this **does**
+power the NAS off (Unraid stops the array cleanly on shutdown; if your
+build provides `powerdown`, you may set `poweroff.command` to that
+instead). Wake it with the WOL button afterward:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas root@<nas-ip> 'poweroff'
+```
+
+#### OpenMediaVault (`nas_profile: omv`)
+
+**Run on: Each NAS (web UI)** — enable SSH, SNMP, and the power-off user:
+
+```text
+OMV → Services → SSH: enable SSH (port 22).
+OMV → System → Plugins: install openmediavault-snmp if Services has no
+SNMP entry; then Services → SNMP: enable, community = <community>.
+OMV → System → Users: create/edit the power-off user (e.g. nasuser),
+add it to the "ssh" group, and paste the status server's public key line
+under SSH public keys (OMV manages authorized_keys for you).
+Wake on LAN: enable it in the machine's BIOS/UEFI NIC settings.
+```
+
+**Run on: Status server** — verify SNMP answers. Replace `<community>`
+and `<nas-ip>`:
+
+```bash
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.2.3.1.3
+```
+
+**Run on: Each NAS (SSH)** — log in as `root` (or with sudo) and allow
+exactly one passwordless sudo command. Replace `<nas-user>`:
+
+```bash
+printf '%s ALL=(root) NOPASSWD: /sbin/poweroff\n' '<nas-user>' | tee /etc/sudoers.d/poweroff
+chmod 440 /etc/sudoers.d/poweroff
+visudo -cf /etc/sudoers.d/poweroff
+```
+
+**Run on: Status server** — harmless test (this does **not** shut anything
+down). Replace `<nas-user>` and `<nas-ip>`:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n -l'
+```
+
+**Run on: Status server** — only when ready for a real test: this **does**
+power the NAS off. Wake it with the WOL button afterward:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n poweroff'
+```
+
+#### Asustor ADM (`nas_profile: asustor`)
+
+**Run on: Each NAS (web UI)** — enable SSH and SNMP:
+
+```text
+ADM → Settings → Services → Terminal: enable SSH service (port 22).
+ADM → Settings → Services → SNMP: enable SNMP, community = <community>.
+ADM → Settings → Hardware → Power: enable Wake on LAN (if present;
+otherwise use the BIOS/UEFI NIC setting).
+```
+
+**Run on: Each NAS (SSH)** — log in as `admin` (or `root` on older ADM)
+and install the public key. Replace `<public-key-line>`:
+
+```bash
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+echo '<public-key-line>' >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+```
+
+**Run on: Each NAS (SSH)** — allow exactly one passwordless sudo command
+(skip if you log in as root and set `poweroff.command` to `poweroff`).
+Replace `<nas-user>`:
+
+```bash
+printf '%s ALL=(root) NOPASSWD: /sbin/poweroff\n' '<nas-user>' | sudo tee /etc/sudoers.d/poweroff
+sudo chmod 440 /etc/sudoers.d/poweroff
+sudo visudo -cf /etc/sudoers.d/poweroff
+```
+
+**Run on: Status server** — verify SNMP and key login (harmless; this does
+**not** shut anything down). Replace `<community>`, `<nas-user>`, `<nas-ip>`:
+
+```bash
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n -l'
+```
+
+**Run on: Status server** — only when ready for a real test: this **does**
+power the NAS off. Wake it with the WOL button afterward:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n poweroff'
+```
+
+#### Generic Linux NAS (`nas_profile: generic`)
+
+Any Debian/Ubuntu (or similar) box serving files. Commands below use
+`apt`; adapt the package names for your distro.
+
+**Run on: Each NAS (SSH)** — install and configure the SNMP agent and SSH
+server. Replace `<community>`:
+
+```bash
+sudo apt update
+sudo apt install -y snmpd openssh-server
+sudo sed -i "s/^rocommunity .*/rocommunity <community>/" /etc/snmp/snmpd.conf
+grep -E '^rocommunity' /etc/snmp/snmpd.conf
+sudo systemctl enable --now snmpd ssh
+```
+
+**Run on: Each NAS (SSH)** — create the power-off user (skip if it exists)
+and install the public key. Replace `<nas-user>` and `<public-key-line>`:
+
+```bash
+sudo useradd -m -s /bin/bash <nas-user> 2>/dev/null || true
+sudo -u <nas-user> mkdir -p /home/<nas-user>/.ssh
+echo '<public-key-line>' | sudo tee -a /home/<nas-user>/.ssh/authorized_keys > /dev/null
+sudo chown -R <nas-user>:<nas-user> /home/<nas-user>/.ssh
+sudo chmod 700 /home/<nas-user>/.ssh
+sudo chmod 600 /home/<nas-user>/.ssh/authorized_keys
+```
+
+**Run on: Each NAS (SSH)** — allow exactly one passwordless sudo command.
+Replace `<nas-user>`:
+
+```bash
+printf '%s ALL=(root) NOPASSWD: /sbin/poweroff\n' '<nas-user>' | sudo tee /etc/sudoers.d/poweroff
+sudo chmod 440 /etc/sudoers.d/poweroff
+sudo visudo -cf /etc/sudoers.d/poweroff
+```
+
+**Run on: Status server** — verify SNMP and key login (harmless; this does
+**not** shut anything down). Replace `<community>`, `<nas-user>`, `<nas-ip>`:
+
+```bash
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.2.3.1.3
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n -l'
+```
+
+**Run on: Status server** — only when ready for a real test: this **does**
+power the NAS off. Wake it with the WOL button afterward (enable WOL in
+the machine's BIOS/UEFI NIC settings first):
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n poweroff'
+```
+
+- **Verify (all platforms):** the NAS row shows CPU and per-volume bars
+  (plus a RAM bar where the platform answers memory OIDs); the harmless
+  test lists only the intended command; then test power-off once from the
+  page and wake the NAS with WOL.
 - **If skipped:** NAS devices show On/Off only — no volume bars, no
   power-off (WOL still works if Step 1 set it up).
 
@@ -648,6 +978,7 @@ In Setup-sequence order:
 | 1 | `devices[]` | One entry per device (fields below) |
 | 2 | `host_groups` | `[{id, label}]` — one per Proxmox host (any number) plus e.g. `nas`; drives filters and badges |
 | 3 | `snmp_community` | SNMPv2c community for NAS queries |
+| 3 | `devices[].nas_profile` | NAS platform: `synology` (default) / `qnap` / `truenas` / `unraid` / `omv` / `asustor` / `generic`; picks SNMP tables + default power-off command |
 | 4 | `ups.host/port/name/nominal_watts` | NUT server + UPS name; watts estimate = load% × nominal |
 | 5 | `rates.*` | Time-of-use tariff: summer months, peak window, part-peak hours, $/kWh per band, legend text |
 | 6 | `utility_daily_file` | JSON file (see `utility-daily.example.json`) with `[{date, kwh, cost}]` whole-house daily totals; `null` disables the comparison |
@@ -706,8 +1037,10 @@ the script runs `shutdown -h now`. `report-boot.sh` POSTs `/boot` at boot
   in `page.html` (`drawChart`) if your tariff windows differ.
 - **Look**: all styling is in the `<style>` block of `page.html`; the page
   uses a fixed 1200px viewport so phones get a scaled desktop layout.
-- **NAS brand**: `nas_stats()` uses the Synology volume MIB; for other
-  vendors, replace the volume walk with your vendor's OIDs.
+- **NAS brand**: set each NAS device's `nas_profile` (`synology`, `qnap`,
+  `truenas`, `unraid`, `omv`, `asustor`, `generic`) — see Setup sequence
+  Step 3 for per-platform setup. Parser unit tests live in
+  `tests/test_nas_parsers.py` (`python3 -m unittest discover -s tests`).
 - **Whole-house data**: see Setup sequence Step 6 for the full walkthrough
   (including a PG&E Green Button example). Keep only daily aggregates —
   utility exports often contain account identifiers.
@@ -729,7 +1062,11 @@ the script runs `shutdown -h now`. `report-boot.sh` POSTs `/boot` at boot
   doesn't cross subnets.
 - **NAS power-off does nothing** — test the exact SSH command from the
   status server as the service user; check the sudoers file permissions
-  (440) and that `sudo -n poweroff` works without a password prompt.
+  (440) and that the profile's command (e.g. `sudo -n poweroff`,
+  `sudo -n shutdown -p now` on TrueNAS, `poweroff` as root on Unraid)
+  works without a password prompt. On TrueNAS/Unraid, confirm the key is
+  installed the platform way (UI-pasted key / `/boot/config/ssh/`), not a
+  hand-edited `authorized_keys` that gets overwritten.
 - **Proxmox power-off does nothing** — the host's reporter must be running
   with the same `COMMAND_ID` as config; the flag is consumed on first poll.
 - **Energy numbers look low** — watts are an estimate from load%; set
