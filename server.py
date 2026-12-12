@@ -38,6 +38,14 @@ BROADCAST = CFG.get("broadcast", "192.168.1.255")
 UPS_CFG = CFG.get("ups", {})
 RATES = CFG.get("rates", {})
 CACHE_SECONDS = CFG.get("cache_seconds", 5)
+FEATURE_DEFAULTS = {"proxmox_reporter": True, "nas_snmp": True, "nas_poweroff": True,
+                    "ups": True, "cost_estimate": True, "utility_import": True,
+                    "links_tab": True, "tailscale_buttons": True}
+FEATURES = {**FEATURE_DEFAULTS, **(CFG.get("features") or {})}
+
+
+def feat(name):
+    return bool(FEATURES.get(name, True))
 
 
 def wol_mac(dev):
@@ -116,6 +124,8 @@ def boot_report():
 
 
 def ups_status():
+    if not feat("ups"):
+        return {"disabled": True}
     if not UPS_CFG.get("host"):
         return {"error": "UPS not configured"}
     try:
@@ -153,6 +163,8 @@ def tou_rate(t):
 
 
 def ups_usage():
+    if not feat("ups"):
+        return {"disabled": True, "daily": [], "hourly": [], "utility": []}
     from zoneinfo import ZoneInfo
     tz = ZoneInfo(CFG.get("timezone", "UTC"))
     now = datetime.now(tz)
@@ -186,7 +198,7 @@ def ups_usage():
         days.append({"date": d, "kwh": round(daily.get(d, 0.0), 3), "cost": round(daily_c.get(d, 0.0), 2)})
     hours = [{"hour": k, "watts": round(sum(v) / len(v))} for k, v in sorted(hourly.items())]
     utility = []
-    util_file = CFG.get("utility_daily_file")
+    util_file = CFG.get("utility_daily_file") if feat("utility_import") else None
     if util_file:
         try:
             lab_start = CFG.get("lab_start_date")
@@ -198,12 +210,18 @@ def ups_usage():
                                 "lab_pct": round(lab / e["kwh"] * 100, 1) if show_pct else None})
         except Exception:
             pass
+    show_cost = feat("cost_estimate")
+    if not show_cost:
+        for d in days:
+            d["cost"] = None
     return {"today_kwh": round(today, 3), "week_kwh": round(week, 3),
-            "month_kwh": round(month, 3), "today_cost": round(today_c, 2),
-            "week_cost": round(week_c, 2), "month_cost": round(month_c, 2),
+            "month_kwh": round(month, 3),
+            "today_cost": round(today_c, 2) if show_cost else None,
+            "week_cost": round(week_c, 2) if show_cost else None,
+            "month_cost": round(month_c, 2) if show_cost else None,
             "daily": days, "hourly": hours, "utility": utility,
             "lab_start_date": CFG.get("lab_start_date"),
-            "rate_legend": RATES.get("legend", "")}
+            "rate_legend": RATES.get("legend", "") if show_cost else ""}
 
 
 def build_devices():
@@ -211,12 +229,13 @@ def build_devices():
         on = ping(dev["ip"])
         return {"name": dev["name"], "ip": dev["ip"], "url": dev.get("url", ""),
                 "type": dev.get("type", "server"), "host_group": dev.get("host_group", ""),
-                "tailscale_ip": dev.get("tailscale_ip", ""),
+                "tailscale_ip": dev.get("tailscale_ip", "") if feat("tailscale_buttons") else "",
+                "poweroff_method": (dev.get("poweroff") or {}).get("method", ""),
                 "online": on, "wol": bool(dev.get("wol") and wol_mac(dev)),
                 "wol_time": dev.get("wol_time", ""), "poweroff_time": dev.get("poweroff_time", ""),
                 "mac": dev.get("mac", ""),
-                "nas": nas_stats(dev["ip"]) if (dev.get("type") == "nas" and on) else None,
-                "stats": host_stats(dev["ip"])}
+                "nas": nas_stats(dev["ip"]) if (feat("nas_snmp") and dev.get("type") == "nas" and on) else None,
+                "stats": host_stats(dev["ip"]) if feat("proxmox_reporter") else None}
     with ThreadPoolExecutor(max_workers=max(len(DEVICES), 1)) as ex:
         return list(ex.map(one, DEVICES))
 
@@ -228,7 +247,9 @@ def build_status():
     return {"checked_at": datetime.now(timezone.utc).isoformat(),
             "boot_report": boot_report(), "ups": ups_status(), "usage": ups_usage(),
             "devices": build_devices(),
-            "links": CFG.get("links", []), "host_groups": CFG.get("host_groups", [])}
+            "links": ([{**l, "tailscale": l.get("tailscale", "") if feat("tailscale_buttons") else ""}
+                       for l in CFG.get("links", [])] if feat("links_tab") else []),
+            "host_groups": CFG.get("host_groups", []), "features": FEATURES}
 
 
 def cached_status():
@@ -249,6 +270,8 @@ def find_device(name):
 class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/stats":
+            if not feat("proxmox_reporter"):
+                self.send_response(404); self.end_headers(); return
             try:
                 data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 stats = {}
@@ -268,6 +291,10 @@ class H(BaseHTTPRequestHandler):
             if b"confirm" not in body:
                 self.send_response(400); self.end_headers(); return
             po = dev["poweroff"]
+            if po.get("method") == "ssh" and not feat("nas_poweroff"):
+                self.send_response(404); self.end_headers(); return
+            if po.get("method") == "command-file" and not feat("proxmox_reporter"):
+                self.send_response(404); self.end_headers(); return
             if po.get("method") == "command-file":
                 (DATA_DIR / ("poweroff-" + po["command_id"])).write_text("1")
             elif po.get("method") == "ssh":

@@ -1,5 +1,16 @@
 {
   "_comment": "Copy this file to config.json and edit every value for your own network. All addresses below are placeholders. Keys are ordered to match the README 'Setup sequence': 1 core/devices, 2 host groups + reporters, 3 NAS, 4 UPS, 5 rates, 6 utility import, 7 links, 8 Tailscale.",
+  "_features": "Feature toggles: set false to disable a subsystem cleanly (server skips it, page hides it). Missing keys default to true.",
+  "features": {
+    "proxmox_reporter": true,
+    "nas_snmp": true,
+    "nas_poweroff": true,
+    "ups": true,
+    "cost_estimate": true,
+    "utility_import": true,
+    "links_tab": true,
+    "tailscale_buttons": true
+  },
   "_step1_core": "Step 1 (required): server basics + device list (ping status)",
   "bind": "0.0.0.0",
   "port": 8898,

@@ -190,6 +190,8 @@ The current flags are reported in `/api/status` as `features`.
 
 ### Step 2 — Proxmox hosts + reporter (Optional)
 
+**Feature flag:** `features.proxmox_reporter` (set `false` to disable).
+
 Works with **any number of Proxmox hosts** — two, five, or one. Add one
 `host_groups` entry and one `devices[]` entry per host, then install
 `report-stats.sh` on each host (Install step 6) with `COMMAND_ID` equal to
@@ -206,6 +208,8 @@ that device's `poweroff.command_id`.
 
 ### Step 3 — NAS monitoring + power-off (Optional)
 
+**Feature flags:** `features.nas_snmp` (monitoring) and `features.nas_poweroff` (power-off button/endpoint).
+
 - **Configure:** `snmp_community` (read-only SNMPv2c community; enable SNMP
   on the NAS). For power-off, the per-device block
   `poweroff: {"method": "ssh", "user": ..., "key": ..., "command": "sudo -n poweroff"}`
@@ -219,6 +223,8 @@ that device's `poweroff.command_id`.
   power-off (WOL still works if Step 1 set it up).
 
 ### Step 4 — UPS via NUT (Optional)
+
+**Feature flag:** `features.ups` (set `false` to disable the whole UPS panel and energy logging display).
 
 UPS hardware differs a lot between labs, so this step adapts to yours:
 
@@ -240,6 +246,8 @@ UPS hardware differs a lot between labs, so this step adapts to yours:
 
 ### Step 5 — Electricity cost estimate (Optional)
 
+**Feature flag:** `features.cost_estimate` (set `false` to show kWh only, no dollars).
+
 - **Configure:** `rates.*` — `summer_months` (months that use the summer
   column), `peak_start`/`peak_end` (peak window, 24 h), `part_peak_hours`
   (list of part-peak hours; all other hours are off-peak), and
@@ -257,6 +265,8 @@ UPS hardware differs a lot between labs, so this step adapts to yours:
   charges and taxes; they are estimates.)
 
 ### Step 6 — Whole-house utility data import (Optional)
+
+**Feature flag:** `features.utility_import` (set `false` to ignore the utility file).
 
 Shows what share of the whole house's energy the lab used each day.
 
@@ -287,6 +297,8 @@ Shows what share of the whole house's energy the lab used each day.
 
 ### Step 7 — Links tab + host groups (Optional)
 
+**Feature flag:** `features.links_tab` (set `false` to hide the Links tab).
+
 - **Configure:** `links[]` rows `{name, host, internal, tailscale}`, where
   `host` matches a `host_groups` id from Step 2. Any number of hosts works:
   filter buttons are generated from the groups actually present, and rows
@@ -297,6 +309,8 @@ Shows what share of the whole house's energy the lab used each day.
 - **If skipped:** leave `links` empty — the tab shows an empty table.
 
 ### Step 8 — Tailscale addresses (Optional)
+
+**Feature flag:** `features.tailscale_buttons` (set `false` to hide TS addresses, Open (Tailscale) buttons, and the Links Tailscale column).
 
 - **Configure:** per-device `tailscale_ip` (Step 1) and per-link
   `tailscale` URL (Step 7). Devices with a Tailscale IP show a `TS <ip>`
@@ -328,6 +342,7 @@ In Setup-sequence order:
 | 6 | `lab_start_date` | First date lab energy logging is complete; earlier days show no lab % (avoids partial-day skew). `null` = always show |
 | 7 | `links[]` | `{name, host, internal, tailscale}` rows for the Links tab; sorted by host group then name |
 | 8 | `devices[].tailscale_ip`, `links[].tailscale` | Tailscale address/button per device and link; empty/absent hides them |
+| — | `features.*` | ON/OFF toggles per subsystem (see Feature toggles above); missing = `true` |
 
 Device fields: `name`, `type` (`proxmox` | `nas` | `server`), `host_group`
 (must match a `host_groups` id), `ip`, `url` (the Open button target),
