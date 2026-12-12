@@ -92,62 +92,99 @@ State lives in plain files under `data/` (`stats.json`, `status.json`,
 
 ## Install
 
-1. Copy this folder to the machine that will serve the page, e.g.
-   `/opt/home-lab-status/`.
-2. `cp config.example.json config.json` and edit it (see Configuration).
-3. Test run: `python3 server.py`, then open `http://<server-ip>:8898/`.
-4. Install the systemd units (adjust `User=` and paths first):
+### Machine roles used in every command block
 
-   ```bash
-   sudo cp systemd/boot-status.service systemd/ups-logger.service /etc/systemd/system/
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now boot-status ups-logger
-   ```
+Every command block in this README is preceded by a **Run on:** line naming
+the machine it belongs to. These are the roles:
 
-5. Firewall: allow the port **only** from your LAN and/or Tailscale range.
-   Example with UFW:
+| Role label | Meaning |
+|---|---|
+| **Status server** | The always-on Linux box/VM running `server.py` |
+| **Each Proxmox host** | Every Proxmox VE host you monitor (repeat per host) |
+| **Each NAS** | Every NAS unit (SSH shell or its web UI, as labeled) |
+| **Your browser / utility website** | Your computer/phone browser, including your electricity utility's portal |
+| **Inside the VM** | A shell inside a guest VM running on a Proxmox host |
 
-   ```bash
-   sudo ufw allow from 192.168.1.0/24 to any port 8898 proto tcp
-   sudo ufw allow from 100.64.0.0/10 to any port 8898 proto tcp
-   ```
+Placeholders look like `<status-server-ip>`; each block lists what to
+replace before running it.
 
-6. On each Proxmox host:
-   - Copy `report-stats.sh` to `/usr/local/bin/`, edit `STATUS_URL` and
-     `COMMAND_ID`, `chmod +x`, and add a root cron entry:
+### Core install
 
-     ```
-     * * * * * /usr/local/bin/report-stats.sh
-     ```
+**Run on: Status server** — replace `<path-to-unpacked-package>` with the
+folder you unpacked/cloned this package into:
 
-   - Optionally install `report-boot.sh` + `systemd/report-boot.service`
-     for boot-completion reports.
-   - For VM IPs in the list, enable the QEMU guest agent in each VM
-     (Proxmox → VM → Options → QEMU Guest Agent) and install
-     `qemu-guest-agent` inside the guest. Without it, the reporter falls
-     back to ARP-table lookup by MAC.
-7. For NAS power-off (optional): create a dedicated SSH key on the status
-   server, install the public key on the NAS for a normal user, and allow
-   exactly one passwordless sudo command on the NAS:
+```bash
+sudo mkdir -p /opt/home-lab-status
+sudo cp -r <path-to-unpacked-package>/. /opt/home-lab-status/
+cd /opt/home-lab-status
+cp config.example.json config.json
+```
 
-   ```
-   # /etc/sudoers.d/poweroff  (chmod 440)
-   nasuser ALL=(root) NOPASSWD: /sbin/poweroff
-   ```
+**Run on: Status server** — edit the config, then check it is valid JSON:
 
-   Then set that device's `poweroff` block in `config.json` to
-   `{"method": "ssh", "user": "nasuser", "key": "~/.ssh/id_ed25519_nas", "command": "sudo -n poweroff"}`.
+```bash
+nano config.json
+python3 -m json.tool config.json > /dev/null && echo "config.json OK"
+```
+
+**Run on: Status server** — test run in the foreground (Ctrl-C stops it):
+
+```bash
+cd /opt/home-lab-status
+python3 server.py
+```
+
+**Run on: Status server** — in a second terminal, verify the API answers:
+
+```bash
+curl -s http://127.0.0.1:8898/api/status | python3 -m json.tool | head -40
+```
+
+**Run on: Your browser / utility website** — replace `<status-server-ip>`
+with the status server's LAN IP:
+
+```text
+http://<status-server-ip>:8898/
+```
+
+**Run on: Status server** — install the systemd units (first edit
+`systemd/boot-status.service` and `systemd/ups-logger.service` if your
+install path or service user differs from `/opt/home-lab-status` /
+`statususer`; create that user first if needed with
+`sudo useradd --system --home /opt/home-lab-status statususer` and
+`sudo chown -R statususer /opt/home-lab-status`):
+
+```bash
+cd /opt/home-lab-status
+sudo cp systemd/boot-status.service systemd/ups-logger.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now boot-status ups-logger
+sudo systemctl status boot-status --no-pager
+```
+
+**Run on: Status server** — firewall: allow port 8898 **only** from your LAN
+and/or Tailscale range. Replace `<lan-subnet>` (e.g. `192.168.1.0/24`):
+
+```bash
+sudo ufw allow from <lan-subnet> to any port 8898 proto tcp
+sudo ufw allow from 100.64.0.0/10 to any port 8898 proto tcp
+sudo ufw status | grep 8898
+```
+
+Optional integrations (Proxmox reporters, NAS, UPS, utility data, links,
+Tailscale) are installed step by step in the Setup sequence below — each
+step says exactly which machine each command runs on.
 
 ### Install checklist
 
 - [ ] `config.json` created from the example; every placeholder replaced
 - [ ] Page loads; devices show correct On/Off
-- [ ] systemd units enabled; page survives a reboot of the server machine
+- [ ] systemd units enabled; page survives a reboot of the status server
 - [ ] Firewall restricts port 8898 to LAN/Tailscale
-- [ ] Reporters installed on Proxmox hosts; VM lists appear
-- [ ] UPS panel shows real values (or `ups.host` removed)
+- [ ] Reporters installed on Proxmox hosts; VM lists appear (Step 2)
+- [ ] UPS panel shows real values, or `features.ups` set `false` (Step 4)
 - [ ] WOL tested on one device; power-off tested on one device
-- [ ] SSH key for NAS power-off is dedicated and sudo is command-restricted
+- [ ] SSH key for NAS power-off is dedicated and sudo is command-restricted (Step 3)
 
 ## Setup sequence
 
@@ -155,7 +192,8 @@ Build the page up in this order. Only Step 1 is required; every later step
 is optional and independent — skip a step and the related panel, button, or
 column simply stays off. `config.example.json` is ordered to match these
 steps, and each step below names the exact config keys it uses, how to
-verify it, and what happens if you skip it.
+verify it, and what happens if you skip it. Every command block is labeled
+with the machine it runs on (see the role table under Install).
 
 ### Feature toggles (`features`)
 
@@ -183,70 +221,236 @@ The current flags are reported in `/api/status` as `features`.
   (`proxmox` | `nas` | `server`), `host_group`, `ip`, `url`). Add `mac` +
   `wol: true` for Wake-on-LAN buttons (`wol_time` / `poweroff_time` are
   just button labels with your expected boot/shutdown times).
-- **Verify:** `python3 server.py`, open `http://<server-ip>:8898/` — every
-  device shows On/Off correctly; unplug or ping-fail one device and watch
-  it flip to Off. Test WOL on one device.
 - **If skipped:** this is the page itself — there is nothing to skip.
+
+**Run on: Status server** — check the status server can reach each device.
+Replace `<device-ip>` with each configured device IP in turn:
+
+```bash
+ping -c 2 <device-ip>
+curl -s http://127.0.0.1:8898/api/status | python3 -c "import sys,json; [print(d['name'], 'On' if d['online'] else 'Off') for d in json.load(sys.stdin)['devices']]"
+```
+
+**Run on: Your browser / utility website** — open the page and confirm
+every device shows On/Off correctly; unplug or ping-fail one device and
+watch it flip to Off, then test WOL on one device:
+
+```text
+http://<status-server-ip>:8898/
+```
 
 ### Step 2 — Proxmox hosts + reporter (Optional)
 
 **Feature flag:** `features.proxmox_reporter` (set `false` to disable).
 
 Works with **any number of Proxmox hosts** — two, five, or one. Add one
-`host_groups` entry and one `devices[]` entry per host, then install
-`report-stats.sh` on each host (Install step 6) with `COMMAND_ID` equal to
-that device's `poweroff.command_id`.
+`host_groups` entry and one `devices[]` entry per host, with per-host
+`poweroff: {"method": "command-file", "command_id": "<id>"}`. Then install
+the reporter on each host as below; `COMMAND_ID` in the script must equal
+that host's `poweroff.command_id`.
 
-- **Configure:** `host_groups[]` (`{id, label}`), per-host device fields
-  `poweroff: {"method": "command-file", "command_id": "<id>"}`.
-- **Verify:** within a minute the host row shows CPU/RAM/storage bars and
-  "N VMs, M running"; clicking the host name expands the VM list. The
-  Servers-tab filter (All / Proxmox / NAS) and the Links host filter pick
-  up new hosts automatically.
+**Run on: Status server** — copy the reporter to one Proxmox host. Replace
+`<proxmox-host-ip>`; repeat for every host:
+
+```bash
+scp /opt/home-lab-status/report-stats.sh root@<proxmox-host-ip>:/usr/local/bin/report-stats.sh
+scp /opt/home-lab-status/report-boot.sh root@<proxmox-host-ip>:/usr/local/bin/report-boot.sh
+scp /opt/home-lab-status/systemd/report-boot.service root@<proxmox-host-ip>:/etc/systemd/system/report-boot.service
+```
+
+**Run on: Each Proxmox host** — set the status server URL and this host's
+command ID, make the scripts executable, and verify the values. Replace
+`<status-server-ip>`, `<command-id>`, and `<device-name>` (the name from
+`config.json`):
+
+```bash
+sed -i 's|^STATUS_URL=.*|STATUS_URL="http://<status-server-ip>:8898"|' /usr/local/bin/report-stats.sh /usr/local/bin/report-boot.sh
+sed -i 's|^COMMAND_ID=.*|COMMAND_ID="<command-id>"|' /usr/local/bin/report-stats.sh
+sed -i 's|^DEVICE_NAME=.*|DEVICE_NAME="<device-name>"|' /usr/local/bin/report-boot.sh
+chmod +x /usr/local/bin/report-stats.sh /usr/local/bin/report-boot.sh
+grep -E '^(STATUS_URL|COMMAND_ID|DEVICE_NAME)=' /usr/local/bin/report-stats.sh /usr/local/bin/report-boot.sh
+```
+
+**Run on: Each Proxmox host** — install the every-minute cron entry:
+
+```bash
+(crontab -l 2>/dev/null | grep -v report-stats.sh; echo '* * * * * /usr/local/bin/report-stats.sh') | crontab -
+crontab -l | grep report-stats
+```
+
+**Run on: Each Proxmox host** — test one manual run (posts stats and polls
+for a power-off command; only do this when no power-off is pending):
+
+```bash
+/usr/local/bin/report-stats.sh && echo "reporter run OK"
+```
+
+**Run on: Each Proxmox host** — enable the boot-completion report:
+
+```bash
+systemctl daemon-reload
+systemctl enable --now report-boot.service
+systemctl status report-boot.service --no-pager
+```
+
+**Run on: Each Proxmox host** — enable the QEMU guest agent option for a
+VM so its IP appears in the list. Replace `<vmid>`; repeat per VM. (The
+VM may need a restart for the option to take effect. Without the agent,
+the reporter falls back to ARP-table lookup by MAC.)
+
+```bash
+qm set <vmid> --agent 1
+qm config <vmid> | grep -i agent
+```
+
+**Run on: Inside the VM** — install the guest agent package. Debian/Ubuntu:
+
+```bash
+sudo apt update && sudo apt install -y qemu-guest-agent
+sudo systemctl enable --now qemu-guest-agent
+```
+
+**Run on: Inside the VM** — install the guest agent package. RHEL-family
+(Rocky/Alma/Fedora):
+
+```bash
+sudo dnf install -y qemu-guest-agent
+sudo systemctl enable --now qemu-guest-agent
+```
+
+**Run on: Status server** — verify the reporter data arrived (within a
+minute the host row shows CPU/RAM/storage bars and "N VMs, M running";
+clicking the host name expands the VM list):
+
+```bash
+curl -s http://127.0.0.1:8898/api/status | python3 -c "import sys,json; [print(d['name'], (d.get('stats') or {}).get('vms') is not None and len(d['stats']['vms']), 'VMs') for d in json.load(sys.stdin)['devices'] if d['type']=='proxmox']"
+```
+
 - **If skipped:** Proxmox devices still show On/Off and WOL, but no VM
   lists, no host stats, and no Proxmox power-off button action.
 
 ### Step 3 — NAS monitoring + power-off (Optional)
 
-**Feature flags:** `features.nas_snmp` (monitoring) and `features.nas_poweroff` (power-off button/endpoint).
+**Feature flags:** `features.nas_snmp` (monitoring) and
+`features.nas_poweroff` (power-off button/endpoint).
 
-- **Configure:** `snmp_community` (read-only SNMPv2c community; enable SNMP
-  on the NAS). For power-off, the per-device block
-  `poweroff: {"method": "ssh", "user": ..., "key": ..., "command": "sudo -n poweroff"}`
-  plus the dedicated key and one-command sudoers entry on the NAS
-  (Install step 7).
-- **Verify:** `snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2`
-  returns CPU values from the status server; the NAS row then shows CPU and
-  per-volume bars. Test the exact SSH command by hand before trusting the
-  button; then test power-off once and wake it with WOL.
+- **Configure:** `snmp_community` (read-only SNMPv2c community). For
+  power-off, the per-device block
+  `poweroff: {"method": "ssh", "user": ..., "key": ..., "command": "sudo -n poweroff"}`.
+
+**Run on: Each NAS (web UI)** — enable SNMP and SSH (wording varies by
+vendor; Synology DSM shown):
+
+```text
+DSM → Control Panel → Terminal & SNMP → SNMP: enable SNMP service,
+SNMPv2c community = <community> (read-only). Apply.
+DSM → Control Panel → Terminal & SNMP → Terminal: enable SSH service (port 22). Apply.
+DSM → Control Panel → User & Group: make sure the power-off user (e.g. nasuser) exists,
+and user home service is enabled so ~/.ssh works.
+```
+
+**Run on: Status server** — verify SNMP answers. Replace `<community>`
+and `<nas-ip>`:
+
+```bash
+snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2
+```
+
+**Run on: Status server** — create a dedicated SSH key for NAS power-off
+(press Enter for no passphrase; this key must work unattended):
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_nas -C "home-lab-status-nas-poweroff"
+cat ~/.ssh/id_ed25519_nas.pub
+```
+
+**Run on: Each NAS (SSH)** — install the public key for the power-off user.
+Replace `<public-key-line>` with the full line printed above, and
+`<nas-user>` with that user's name:
+
+```bash
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+echo '<public-key-line>' >> ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+```
+
+**Run on: Each NAS (SSH)** — allow exactly one passwordless sudo command.
+Replace `<nas-user>`:
+
+```bash
+printf '%s ALL=(root) NOPASSWD: /sbin/poweroff\n' '<nas-user>' | sudo tee /etc/sudoers.d/poweroff
+sudo chmod 440 /etc/sudoers.d/poweroff
+sudo visudo -cf /etc/sudoers.d/poweroff
+```
+
+**Run on: Status server** — harmless test: key login works and sudo allows
+only the poweroff command (this does **not** shut anything down). Replace
+`<nas-user>` and `<nas-ip>`:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n -l'
+```
+
+**Run on: Status server** — only when you are ready for a real test: this
+**does** power the NAS off. Wake it again with the WOL button afterward:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_nas <nas-user>@<nas-ip> 'sudo -n poweroff'
+```
+
+- **Verify:** the NAS row shows CPU and per-volume bars; the harmless
+  `sudo -n -l` test lists only `/sbin/poweroff`; then test power-off once
+  from the page and wake the NAS with WOL.
 - **If skipped:** NAS devices show On/Off only — no volume bars, no
   power-off (WOL still works if Step 1 set it up).
 
 ### Step 4 — UPS via NUT (Optional)
 
-**Feature flag:** `features.ups` (set `false` to disable the whole UPS panel and energy logging display).
+**Feature flag:** `features.ups` (set `false` to disable the whole UPS
+panel and energy logging display).
 
 UPS hardware differs a lot between labs, so this step adapts to yours:
 
 - **Configure:** `ups.host`, `ups.port` (default 3493), `ups.name` (the
   NUT UPS name, e.g. `ups`), `ups.nominal_watts` (your UPS's watt rating,
-  e.g. 1000 for a 1000 W unit). Also enable `ups-logger.service` so usage
-  history accumulates. Remove the whole `ups` block to disable the panel.
+  e.g. 1000 for a 1000 W unit). Remove the whole `ups` block to disable
+  the panel.
 - **How the numbers work:** the server reads `ups.load` (percent) from NUT
   and estimates watts as `load% × nominal_watts`, because many UPS units
   (including popular CyberPower/APC models over USB) don't report real
   watts. If your UPS *does* report `ups.realpower`, the estimate is still
   load-based in this version — treat energy/cost figures as estimates.
-- **Verify:** from the status server, `upsc <name>@<host>` prints your
-  UPS's variables (`ups.load`, `battery.charge`, `ups.status: OL`). The
-  panel then shows model/status/battery/load, and after a few minutes the
-  24-hour chart starts filling in.
+
+**Run on: Status server** — verify NUT answers before enabling the panel.
+Replace `<ups-name>` and `<nut-host>`:
+
+```bash
+upsc <ups-name>@<nut-host> | grep -E '^(ups\.(load|status|model)|battery\.charge|input\.voltage)'
+```
+
+**Run on: Status server** — make sure the usage logger is running so
+history accumulates:
+
+```bash
+sudo systemctl enable --now ups-logger
+sudo journalctl -u ups-logger -n 20 --no-pager
+tail -3 /opt/home-lab-status/data/ups-usage.csv
+```
+
+**Run on: Status server** — verify the API now carries UPS data:
+
+```bash
+curl -s http://127.0.0.1:8898/api/status | python3 -c "import sys,json; u=json.load(sys.stdin)['ups']; print(u.get('model'), u.get('status'), u.get('load'), u.get('charge'))"
+```
+
 - **If skipped:** no UPS panel, no energy charts or cost totals; the rest
   of the page is unaffected.
 
 ### Step 5 — Electricity cost estimate (Optional)
 
-**Feature flag:** `features.cost_estimate` (set `false` to show kWh only, no dollars).
+**Feature flag:** `features.cost_estimate` (set `false` to show kWh only,
+no dollars).
 
 - **Configure:** `rates.*` — `summer_months` (months that use the summer
   column), `peak_start`/`peak_end` (peak window, 24 h), `part_peak_hours`
@@ -257,6 +461,17 @@ UPS hardware differs a lot between labs, so this step adapts to yours:
   two-band plans leave `part_peak_hours` empty; seasonal plans adjust
   `summer_months`. If your peak *window* differs from 16–21, also adjust
   the band shading in `page.html` (`drawChart`).
+
+**Run on: Status server** — edit the rates, restart, and verify the legend
+the API reports matches your tariff:
+
+```bash
+cd /opt/home-lab-status
+nano config.json
+sudo systemctl restart boot-status
+curl -s http://127.0.0.1:8898/api/status | python3 -c "import sys,json; print(json.load(sys.stdin)['usage'].get('legend'))"
+```
+
 - **Verify:** the 24-hour chart shows colored rate bands and the legend
   matches your tariff; Today/Week/Month costs appear under the UPS panel
   (needs Step 4 logging to have data).
@@ -266,7 +481,8 @@ UPS hardware differs a lot between labs, so this step adapts to yours:
 
 ### Step 6 — Whole-house utility data import (Optional)
 
-**Feature flag:** `features.utility_import` (set `false` to ignore the utility file).
+**Feature flag:** `features.utility_import` (set `false` to ignore the
+utility file).
 
 Shows what share of the whole house's energy the lab used each day.
 
@@ -274,22 +490,80 @@ Shows what share of the whole house's energy the lab used each day.
   aggregates `[{date, kwh, cost}]` — see `utility-daily.example.json`) and
   `lab_start_date` (first date lab logging is complete; earlier days show
   no lab % so partial days don't skew the share).
-- **Worked example — PG&E Green Button:** PG&E is one of many utilities
-  offering a "Green Button" download; the same shape works for any
-  utility that exports interval CSV.
-  1. Log in to your PG&E account and open **Download My Data** (Green
-     Button) under usage/data downloads.
-  2. Choose electricity, a date range (e.g. the last 30–90 days; data lags
-     ~2 days), and download the CSV. PG&E's electric export is hourly.
-  3. Aggregate hourly rows to one row per day: sum kWh, sum cost →
-     `[{"date": "2026-01-01", "kwh": 24.0, "cost": 7.50}, ...]`.
-     A few lines of Python or a spreadsheet pivot does this.
-  4. Save as e.g. `utility-daily.json` next to `config.json` and set
-     `utility_daily_file` to it. Refresh weekly or monthly by repeating.
+
+**Run on: Your browser / utility website** — worked example, PG&E Green
+Button (the same shape works for any utility that exports interval CSV):
+
+```text
+1. Log in to your PG&E account (myaccount.pge.com).
+2. Open "Download My Data" (Green Button) under usage / data downloads.
+3. Choose electricity, a date range (e.g. the last 30-90 days; data lags ~2 days).
+4. Download the CSV. PG&E's electric export is hourly.
+5. Move the CSV to the status server, e.g. ~/utility-hourly.csv.
+```
+
+**Run on: Status server** — aggregate the hourly CSV to daily JSON. The
+script auto-detects date/kWh/cost columns by header name (PG&E headers
+included); if your utility's headers differ, adjust the `find_col`
+patterns. Replace `<utility-hourly.csv>` with your downloaded file:
+
+```bash
+cd /opt/home-lab-status
+cat > aggregate-utility.py <<'EOF'
+import csv, json, sys
+src, dst = sys.argv[1], sys.argv[2]
+def find_col(row, *names):
+    for k in row:
+        lk = k.strip().lower()
+        if any(n in lk for n in names):
+            return k
+    raise SystemExit(f"column not found: {names} in {list(row)}")
+daily = {}
+lines = [l for l in open(src) if l.strip()]
+# some utilities prepend account/header rows: start at the real column header
+start = next(i for i, l in enumerate(lines) if "date" in l.lower() and "," in l)
+rows = [r for r in csv.DictReader(lines[start:]) if r and any(v for v in r.values() if v)]
+rows = [r for r in rows if r[find_col(r, "date")] and r[find_col(r, "date")][:4].isdigit()]
+for r in rows:
+    d = r[find_col(r, "date")].strip()[:10]
+    try:
+        kwh = float(r[find_col(r, "kwh", "usage")].replace("$", "").replace(",", "") or 0)
+        cost = float(r[find_col(r, "cost", "charge", "$")].replace("$", "").replace(",", "") or 0)
+    except (ValueError, SystemExit):
+        continue
+    e = daily.setdefault(d, {"date": d, "kwh": 0.0, "cost": 0.0})
+    e["kwh"] += kwh; e["cost"] += cost
+out = [{"date": d, "kwh": round(v["kwh"], 2), "cost": round(v["cost"], 2)} for d, v in sorted(daily.items())]
+json.dump(out, open(dst, "w"), indent=1)
+print(len(out), "days ->", dst)
+EOF
+python3 aggregate-utility.py <utility-hourly.csv> utility-daily.json
+head -5 utility-daily.json
+```
+
+**Run on: Status server** — point the config at the aggregated file and
+restart. Replace `<first-full-lab-date>` (YYYY-MM-DD) with the first date
+your lab logging covers completely:
+
+```bash
+cd /opt/home-lab-status
+python3 - <<'EOF'
+import json
+c = json.load(open("config.json"))
+c["utility_daily_file"] = "utility-daily.json"
+c["lab_start_date"] = "<first-full-lab-date>"
+json.dump(c, open("config.json", "w"), indent=1)
+print("utility_daily_file set")
+EOF
+sudo systemctl restart boot-status
+curl -s http://127.0.0.1:8898/api/status | python3 -c "import sys,json; print(json.load(sys.stdin)['usage'].get('pge'))"
+```
+
 - **⚠️ Privacy:** raw utility exports contain your name, service address,
   and account numbers in header rows. **Never commit or share the raw
   export.** Keep only the stripped daily aggregates (`date/kwh/cost`) in
-  the file this page reads.
+  the file this page reads. Refresh weekly or monthly by repeating the
+  download + aggregate steps above.
 - **Verify:** the House–Lab table appears under the daily chart with a
   Lab % column; sanity-check one day against your utility portal.
 - **If skipped:** no House–Lab comparison table; lab-only energy (Step 4/5)
@@ -303,23 +577,61 @@ Shows what share of the whole house's energy the lab used each day.
   `host` matches a `host_groups` id from Step 2. Any number of hosts works:
   filter buttons are generated from the groups actually present, and rows
   are sorted by host group, then name.
-- **Verify:** the Links tab shows Name / Internal / Tailscale columns with
-  a host badge per row; each host filter button shows only that host's
-  links; clicking an address opens it.
+
+**Run on: Status server** — edit the links, restart, and verify what the
+API sends to the page:
+
+```bash
+cd /opt/home-lab-status
+nano config.json
+sudo systemctl restart boot-status
+curl -s http://127.0.0.1:8898/api/status | python3 -c "import sys,json; [print(l['host'], l['name'], l['internal']) for l in json.load(sys.stdin)['links']]"
+```
+
+**Run on: Your browser / utility website** — open the Links tab; each host
+filter button should show only that host's links, and clicking an address
+opens it:
+
+```text
+http://<status-server-ip>:8898/   →   Links tab
+```
+
 - **If skipped:** leave `links` empty — the tab shows an empty table.
 
 ### Step 8 — Tailscale addresses (Optional)
 
-**Feature flag:** `features.tailscale_buttons` (set `false` to hide TS addresses, Open (Tailscale) buttons, and the Links Tailscale column).
+**Feature flag:** `features.tailscale_buttons` (set `false` to hide TS
+addresses, Open (Tailscale) buttons, and the Links Tailscale column).
 
 - **Configure:** per-device `tailscale_ip` (Step 1) and per-link
   `tailscale` URL (Step 7). Devices with a Tailscale IP show a `TS <ip>`
   line under the LAN address and gain an **Open (Tailscale)** button next
   to **Open (local)**; links fill the Tailscale column.
-- **Verify:** from a Tailscale-connected phone off your LAN, the status
-  page loads via the server's Tailscale IP and Open (Tailscale) reaches
-  each device. (Devices without their own Tailscale IP can still be
-  reached through a LAN subnet route if you advertise one.)
+
+**Run on: Status server** — find the status server's own Tailscale IP (put
+it in `links` and use it from your phone):
+
+```bash
+tailscale ip -4
+```
+
+**Run on: Each Proxmox host** — find that host's Tailscale IP for its
+`devices[].tailscale_ip` entry (repeat per host; skip hosts without
+Tailscale — they can still be reached through a LAN subnet route if you
+advertise one):
+
+```bash
+tailscale ip -4
+```
+
+**Run on: Your browser / utility website** — from a Tailscale-connected
+phone off your LAN, confirm the page loads via Tailscale and Open
+(Tailscale) reaches each device. Replace `<status-server-tailscale-ip>`:
+
+```text
+http://<status-server-tailscale-ip>:8898/
+```
+
 - **If skipped:** only local addresses and Open (local) buttons appear.
 
 ## Configuration reference (`config.json`)
@@ -408,7 +720,7 @@ the script runs `shutdown -h now`. `report-boot.sh` POSTs `/boot` at boot
 - **VM list empty for a host** — is the cron running? `curl` the reporter
   manually on the host and check `/stats` returns `ok`. The device `ip` in
   config must match the source IP the reporter posts.
-- **VM IPs blank** — enable QEMU guest agent (see Install step 6); ARP
+- **VM IPs blank** — enable QEMU guest agent (see Setup sequence Step 2); ARP
   fallback needs the VM to have talked to the host recently.
 - **UPS panel "Query failed"** — check NUT is reachable:
   `upsc <name>@<host>` from the status server.
