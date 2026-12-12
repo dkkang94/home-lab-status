@@ -1,0 +1,189 @@
+<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=1200">
+<title>Home Lab Status</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:linear-gradient(160deg,#0b1020,#141a2e 55%,#0d1420);color:#eef1f8;margin:0;padding:28px 18px;min-height:100vh}
+.wrap{max-width:1400px;margin:0 auto}
+.layout{display:flex;gap:18px;align-items:flex-start}
+.layout .leftCol{flex:0 0 340px;display:flex;flex-direction:column;gap:10px}
+.layout .panel{margin-bottom:0}
+.layout table{flex:1;min-width:0}
+h1{font-size:28px;margin:0;letter-spacing:-.5px}
+.sub{color:#93a0b8;font-size:14px;margin:6px 0 22px}
+.panel{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:18px 20px;margin-bottom:18px;backdrop-filter:blur(8px)}
+.panel b{font-size:16px}.panel .detail{color:#aeb9cf;font-size:14px;margin-top:5px;line-height:1.7}
+table{width:100%;border-collapse:separate;border-spacing:0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:18px;overflow:hidden}
+th{text-align:left;font-size:12px;letter-spacing:.08em;color:#93a0b8;padding:14px 16px;background:rgba(255,255,255,.05);text-transform:uppercase}
+td{padding:14px 16px;border-top:1px solid rgba(255,255,255,.07);vertical-align:middle;font-size:15px}
+tr:hover td{background:rgba(255,255,255,.04)}
+.dev{display:flex;align-items:center;gap:14px}
+.icon{width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
+.icon svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.server{background:linear-gradient(145deg,#5e5ce6,#3634a3)}
+.nas{background:linear-gradient(145deg,#0a84ff,#0040dd)}
+.home{background:linear-gradient(145deg,#ff9f0a,#c93400)}
+.name{font-weight:650}.kind{color:#93a0b8;font-size:13px;margin-top:2px}
+.ip{font-variant-numeric:tabular-nums;color:#c6cfe0}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%}
+.on{background:rgba(48,209,88,.16);color:#5be584}.on .dot{background:#30d158;box-shadow:0 0 8px #30d158}
+.off{background:rgba(255,69,58,.14);color:#ff8a80}.off .dot{background:#ff453a}
+a.open{display:inline-block;padding:7px 14px;border-radius:999px;background:rgba(10,132,255,.18);color:#64b5ff;text-decoration:none;font-weight:600;font-size:14px}
+a.open:hover{background:rgba(10,132,255,.32)}
+.wolBtn{padding:7px 14px;border-radius:999px;border:0;background:rgba(48,209,88,.18);color:#5be584;font-weight:600;font-size:14px;cursor:pointer}
+.wolBtn:hover{background:rgba(48,209,88,.32)}
+.mac{color:#8e8e93;font-size:12px;margin-top:2px;font-family:ui-monospace,monospace}
+.usage{min-width:230px}
+.barRow{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px}
+.barLabel{width:64px;color:#aeaeb2;text-align:right;flex:none}
+.barTrack{flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.barFill{display:block;height:100%;border-radius:99px}
+.barText{color:#e5e5ea;white-space:nowrap;font-family:ui-monospace,monospace}
+.poweroffBtn{padding:7px 14px;border-radius:999px;border:0;background:rgba(255,69,58,.18);color:#ff6961;font-weight:600;font-size:14px;cursor:pointer}
+.poweroffBtn:hover{background:rgba(255,69,58,.32)}
+.actions{display:flex;flex-direction:column;gap:6px;white-space:nowrap;min-width:110px}
+.actions a.open,.actions button{flex:1;text-align:center;padding:7px 10px;box-sizing:border-box}
+.bootLine{color:#8e8e93;font-size:12px;margin-top:2px}
+.upsTable{width:100%;border-collapse:collapse;margin-top:8px}
+.upsTable td{padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.08);font-size:14px}
+.upsTable td:first-child{color:#aeb9cf;width:42%}
+.upsTable td:last-child{text-align:right;font-weight:600}
+.upsNote{text-align:center!important;color:#8e8e93;font-size:12px!important;font-weight:400!important;border-bottom:0!important}
+.vmList{padding:10px 14px;line-height:2}
+
+.tabBar{display:flex;gap:8px;margin:0 0 12px}
+.tabBar button{padding:8px 18px;border-radius:999px;border:0;background:rgba(255,255,255,.10);color:#e5e5ea;font-weight:600;cursor:pointer;font-size:14px}
+.tabBar button.sel{background:#0a84ff;color:#fff}
+.linkGroup{margin-bottom:16px}
+.linkGroup b{display:block;margin-bottom:6px;color:#aeb9cf;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.linkRow{display:flex;justify-content:space-between;gap:12px;padding:7px 4px;border-top:1px solid rgba(255,255,255,.07);font-size:14px}
+.linkRow a{color:#64b5ff;text-decoration:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.linkRow a:hover{text-decoration:underline}
+.linkRow .offNote{color:#8e8e93;font-size:12px}
+.vmFilterBar{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px}
+.vmFilterBar button{padding:7px 16px;border-radius:999px;border:0;background:rgba(255,255,255,.10);color:#e5e5ea;font-weight:600;cursor:pointer}
+.vmFilterBar button.sel{background:#0a84ff;color:#fff}
+.vmTable{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 18px}.vmCell{display:grid;grid-template-columns:110px 64px 1fr;gap:8px;align-items:center;font-size:14px;white-space:nowrap}.vmCell span:first-child{color:#aeb9cf}
+</style></head><body><div class=wrap>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:10px"><div><h1 style='margin:0'>Home Lab Status</h1><div class=sub id=updated style="margin:4px 0 0">Checking…</div></div><div class=vmFilterBar style="justify-content:flex-end;margin:0"><span style="color:#aeb9cf;font-weight:600">VM view:</span><button id=vf-all class=sel onclick="setVmFilter('all')">All</button><button id=vf-running onclick="setVmFilter('running')">Running</button><button id=vf-stopped onclick="setVmFilter('stopped')">Stopped</button></div></div>
+<div class=layout><div class=leftCol id=upsCol><div class=panel><div style='flex:1;min-width:260px'><b>UPS</b><table class=upsTable id=ups></table></div><div><canvas id=upsChart width=340 height=130 style='max-width:100%'></canvas><div class=detail style='text-align:center;font-size:12px'>Last 24h Power (W, est.)<br><span id=rateLegend></span></div><canvas id=dailyChart width=340 height=110 style="max-width:100%;margin-top:8px"></canvas><div id=dailyUsage style="margin-top:4px;font-size:12px"></div></div></div></div>
+<div style="flex:1;min-width:0">
+<div class=tabBar><button id=tab-servers class=sel onclick="setTab('servers')">Servers</button><button id=tab-links onclick="setTab('links')">Links</button></div>
+<div id=linksPanel style="display:none">
+<div class=vmFilterBar style="margin:0 0 10px" id=hostFilterBar><span style="color:#aeb9cf;font-weight:600">Host:</span></div>
+<table style="width:100%"><thead><tr><th>Host</th><th>Name</th><th>Internal</th><th class=tsCol>Tailscale</th></tr></thead><tbody id=linkRows></tbody></table>
+<div class=detail style="margin-top:8px;font-size:12px">Tailscale — : no direct Tailscale IP. The Internal address may still work over Tailscale through a LAN subnet route.</div></div>
+<div id=serversPanel>
+<div class=vmFilterBar style="margin:0 0 10px"><span style="color:#aeb9cf;font-weight:600">Show:</span><button id=sf-all class=sel onclick="setServerFilter('all')">All</button><button id=sf-proxmox onclick="setServerFilter('proxmox')">Proxmox</button><button id=sf-nas onclick="setServerFilter('nas')">NAS</button></div>
+<table style="width:100%"><thead><tr><th>Device</th><th>Status</th><th>Address</th><th>Usage</th><th></th></tr></thead>
+<tbody id=rows></tbody></table></div></div></div>
+</div>
+<script>
+
+let hostFilter='all';
+let hostGroups=[]; let F={};
+function hostLabel(id){const g=hostGroups.find(g=>g.id===id);return g?g.label:id;}
+let serverFilter='all';
+function setServerFilter(f){serverFilter=f;['all','proxmox','nas'].forEach(k=>document.getElementById('sf-'+k).classList.toggle('sel',k===f));load();}
+function setHostFilter(f){hostFilter=f;document.querySelectorAll('#hostFilterBar button').forEach(b=>b.classList.toggle('sel',b.dataset.host===f));renderLinks();}
+function buildHostFilter(){const bar=document.getElementById('hostFilterBar');bar.innerHTML='<span style="color:#aeb9cf;font-weight:600">Host:</span>'+[{id:'all',label:'All'},...hostGroups].map(g=>`<button data-host="${g.id}" class="${g.id===hostFilter?'sel':''}" onclick="setHostFilter('${g.id}')">${g.label}</button>`).join('');}
+function linkCell(u){return u?`<a href="${u}" target="_blank" rel="noopener">${u}</a>`:'<span style="color:#8e8e93">—</span>';}
+function renderLinks(){const links=(window.lastLinks||[]).filter(l=>hostFilter==='all'||l.host===hostFilter);document.querySelectorAll('.tsCol').forEach(e=>e.style.display=F.tailscale_buttons===false?'none':'');document.getElementById('linkRows').innerHTML=links.map(l=>`<tr><td><span class=pill style="background:rgba(94,92,230,.18);color:#a5a3ff">${hostLabel(l.host)}</span></td><td>${l.name}</td><td>${linkCell(l.internal)}</td><td class=tsCol>${linkCell(l.tailscale)}</td></tr>`).join('');}
+function setTab(t){
+ document.getElementById('serversPanel').style.display=t==='servers'?'':'none';
+ document.getElementById('linksPanel').style.display=t==='links'?'':'none';
+ document.getElementById('tab-servers').classList.toggle('sel',t==='servers');
+ document.getElementById('tab-links').classList.toggle('sel',t==='links');
+}
+
+const ICONS={
+ server:"<svg viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"7\" rx=\"2\"/><rect x=\"3\" y=\"13\" width=\"18\" height=\"7\" rx=\"2\"/><circle cx=\"7\" cy=\"7.5\" r=\".6\" fill=\"#fff\"/><circle cx=\"7\" cy=\"16.5\" r=\".6\" fill=\"#fff\"/></svg>",
+ nas:"<svg viewBox=\"0 0 24 24\"><ellipse cx=\"12\" cy=\"5.5\" rx=\"8\" ry=\"3\"/><path d=\"M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13\"/><path d=\"M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3\"/></svg>",
+ home:"<svg viewBox=\"0 0 24 24\"><path d=\"M3 11.5 12 4l9 7.5\"/><path d=\"M5.5 10v9.5h13V10\"/><path d=\"M10 19.5v-5h4v5\"/></svg>"};
+function kind(x){return x.type==="nas"?["nas","NAS"]:x.type==="proxmox"?["server","Proxmox VE"]:["server","Server"]}
+
+function drawChart(data){
+ const c=document.getElementById('upsChart'); if(!c) return;
+ const x=c.getContext('2d'); const W=c.width,H=c.height;
+ x.clearRect(0,0,W,H);
+ if(data.length<2){x.fillStyle='#93a0b8';x.font='13px sans-serif';
+   x.fillText(data.length?('Now '+data[0].watts+'W · collecting data'):'No data',10,H/2);return;}
+ const max=Math.max(...data.map(d=>d.watts))*1.2;
+ // rate bands: peak 16-21, part-peak 15-16/21-24, off-peak 0-15 (see config rates)
+ data.forEach((d,i)=>{const hr=parseInt(d.hour.slice(6,8));
+  x.fillStyle=(hr>=16&&hr<21)?'rgba(255,69,58,.20)':(hr===15||hr>=21)?'rgba(255,214,10,.15)':'rgba(10,132,255,.10)';
+  const bx=34+(W-44)*i/(data.length-1), bw=(W-44)/(data.length-1);
+  x.fillRect(bx-bw/2,8,bw,H-30);});
+ x.strokeStyle='rgba(255,255,255,.15)';x.beginPath();
+ x.moveTo(34,8);x.lineTo(34,H-22);x.lineTo(W-6,H-22);x.stroke();
+ x.fillStyle='#93a0b8';x.font='11px sans-serif';
+ x.fillText(Math.round(max)+'W',2,16);x.fillText('0',22,H-22);
+ x.fillText(data[0].hour.slice(6),34,H-6);
+ const last=data[data.length-1].hour.slice(6);
+ x.fillText(last,W-6-x.measureText(last).width,H-6);
+ x.strokeStyle='#30d158';x.lineWidth=2;x.beginPath();
+ data.forEach((d,i)=>{const px=34+(W-44)*i/(data.length-1);
+   const py=8+(H-34)*(1-d.watts/max); i?x.lineTo(px,py):x.moveTo(px,py);});
+ x.stroke();
+ x.lineTo(34+(W-44),H-22);x.lineTo(34,H-22);x.closePath();
+ x.fillStyle='rgba(48,209,88,.18)';x.fill();
+}
+
+
+function drawDaily(data){
+ const c=document.getElementById('dailyChart'); if(!c) return;
+ const x=c.getContext('2d'); const W=c.width,H=c.height;
+ x.clearRect(0,0,W,H);
+ x.fillStyle='#93a0b8';x.font='11px sans-serif';x.textAlign='center';
+ x.fillText('Daily Total (kWh)',W/2,12);
+ if(!data.length){x.fillText('No data',W/2,H/2);return;}
+ const max=Math.max(...data.map(d=>d.kwh),0.001)*1.2;
+ const bw=(W-20)/data.length;
+ data.forEach((d,i)=>{
+  const bh=(H-48)*(d.kwh/max);
+  const bx=10+i*bw+4, by=H-24-bh;
+  x.fillStyle='#30d158';x.fillRect(bx,by,bw-8,bh);
+  x.fillStyle='#e8edf7';x.fillText(d.kwh.toFixed(1)+(d.cost==null?'':' ($'+d.cost.toFixed(2)+')'),bx+(bw-8)/2,by-4);
+  x.fillStyle='#93a0b8';x.fillText(d.date.slice(5),bx+(bw-8)/2,H-8);
+ });
+ x.textAlign='left';
+}
+function bar(label,pct,text){const c=pct>=90?'#ff453a':pct>=70?'#ffd60a':'#30d158';return `<div class=barRow><span class=barLabel>${label}</span><span class=barTrack><span class=barFill style="width:${Math.min(pct,100)}%;background:${c}"></span></span><span class=barText>${text}</span></div>`;}
+async function poweroff(name,btn){if(!confirm(name+'  power off?'))return;if(!confirm('Really shut down '+name+'? Confirm?'))return;btn.textContent='Sending';await fetch('/poweroff/'+encodeURIComponent(name),{method:'POST',body:'confirm'});btn.textContent='Sent';setTimeout(()=>btn.textContent=btn.dataset.label,3000);}
+async function wol(name,btn){btn.textContent='Sending';await fetch('/wol/'+encodeURIComponent(name),{method:'POST'});btn.textContent='Sent';setTimeout(()=>btn.textContent=btn.dataset.label,3000);}
+async function load(){
+ const d=await (await fetch("/api/status")).json(); window.lastDevices=d.devices; F=d.features||{};
+ document.getElementById('upsCol').style.display=F.ups===false?'none':'';
+ document.getElementById('tab-links').style.display=F.links_tab===false?'none':''; window.lastLinks=d.links||[];
+ if(JSON.stringify(d.host_groups||[])!==JSON.stringify(hostGroups)){hostGroups=d.host_groups||[];buildHostFilter();}
+ renderLinks();
+ document.getElementById('rateLegend').textContent=(d.usage||{}).rate_legend||'';
+ document.getElementById("updated").textContent="Last checked: "+new Date(d.checked_at).toLocaleString("en-US")+" · refreshes every 15s";
+ const u=d.ups||{};
+ document.getElementById('ups').innerHTML=u.error?('<tr><td>Query failed</td><td>'+u.error+'</td></tr>'):[['Model',u.model||'UPS'],['Status',u.status==='OL'?'On mains':u.status],['Battery',u.charge+'%'],['Load',u.load+'%'],['Current power','~'+(u.watts_est??Math.round(u.load*10))+'W (est.)'],['Est. runtime','~'+u.runtime_min+' min'],['Input',u.input_voltage+'V']].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
+ drawChart((d.usage||{}).hourly||[]);
+ drawDaily((d.usage||{}).daily||[]);
+ const labByDate={};((d.usage||{}).daily||[]).forEach(r=>labByDate[r.date]=r);
+ const houseByDate={};((d.usage||{}).utility||[]).forEach(r=>houseByDate[r.date]=r);
+ const allDates=[...new Set([...Object.keys(houseByDate),...Object.keys(labByDate)])].sort().slice(-7);
+ const colStyle='display:grid;grid-template-columns:48px 42px 1fr 1fr;gap:6px;padding:1px 6px;white-space:nowrap';
+ document.getElementById("dailyUsage").innerHTML='<div style="'+colStyle+';color:#93a0b8;margin-bottom:4px"><span style="text-align:right">Lab %</span><span>Date</span><span style="text-align:right">House</span><span style="text-align:right">Lab</span></div>'+allDates.map(dt=>{const hs=houseByDate[dt],lb=labByDate[dt];return '<div style="'+colStyle+'"><span style="text-align:right">'+((hs&&hs.lab_pct!=null)?hs.lab_pct+'%':'—')+'</span><span>'+dt.slice(5)+'</span><span style="text-align:right">'+(hs?hs.kwh.toFixed(1)+' ($'+hs.cost.toFixed(2)+')':'—')+'</span><span style="text-align:right">'+(lb&&(!(d.usage||{}).lab_start_date||dt>=(d.usage||{}).lab_start_date)?lb.kwh.toFixed(1)+(lb.cost==null?'':' ($'+lb.cost.toFixed(2)+')'):'—')+'</span></div>'}).join('');
+ const g=d.usage||{};
+ const us=d.usage||{};document.getElementById('ups').innerHTML+=[['Today',us.today_kwh,us.today_cost],['Week',us.week_kwh,us.week_cost],['Month',us.month_kwh,us.month_cost]].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'kWh'+(r[2]==null?'':' ($'+r[2]+')')+'</td></tr>').join('')+(us.today_cost==null?'':'<tr><td colspan=2 class=upsNote>Time-of-use estimate</td></tr>');
+ const b=d.boot_report||{};
+ document.getElementById("rows").innerHTML=d.devices.filter(x=>serverFilter==='all'||(serverFilter==='nas')===(x.type==='nas')).map(x=>{
+  const [cls,label]=kind(x); const st=x.online?x.stats:null; const showVms=F.proxmox_reporter!==false&&st&&st.vms;
+  return `<tr><td><div class=dev><div class="icon ${cls}">${ICONS[cls]}</div>
+   <div><div class=name ${showVms?`onclick="toggleVm('${x.name}')" style="cursor:pointer" title="Show VMs"`:``}>${x.name}${showVms?" ▾":""}</div><div class=kind>${label}</div>${showVms?`<div class=bootLine>VM ${st.vms.length} VMs, ${st.vms.filter(v=>v.status==="running").length} running</div>`:""}${b.received_at&&(b.host===x.name||b.from===x.ip)?`<div class=bootLine>Boot report ${new Date(b.received_at).toLocaleString("en-US")}</div>`:""}</div></div></td>
+   <td><span class="pill ${x.online?"on":"off"}"><span class=dot></span>${x.online?"On":"Off"}</span></td>
+   <td class=ip>${x.ip}${F.tailscale_buttons!==false&&x.tailscale_ip?`<div class=mac>TS ${x.tailscale_ip}</div>`:''}<div class=mac>${x.mac||""}</div></td>
+   <td class=usage>${x.online?"":'<span class=detail>Off — no data</span>'}${st?bar("CPU",st.cpu,st.cpu+"%")+bar("RAM",st.mem_pct,`${st.mem_used_gb}/${st.mem_total_gb}GB ${st.mem_pct}%`)+(st.storages?st.storages.map(s=>bar(s.name,s.pct,`${s.used_gb}/${s.total_gb}GB ${s.pct}%`)).join(""):bar("Disk",st.disk_pct,`${st.disk_used_gb}/${st.disk_total_gb}GB ${st.disk_pct}%`)):""}${x.nas?(x.nas.cpu!=null?bar("CPU",x.nas.cpu,x.nas.cpu+"%"):"")+(x.nas.mem?bar("RAM",x.nas.mem.pct,`${x.nas.mem.used_gb}/${x.nas.mem.total_gb}GB ${x.nas.mem.pct}%`):"")+x.nas.volumes.map(v=>bar(v.name,v.pct,`${v.used_tb}/${v.total_tb}TB ${v.pct}%`)).join(""):""}</td>
+   <td class=actions><a class=open href="${x.url}" target=_blank>Open (local)</a>${F.tailscale_buttons!==false&&x.tailscale_ip?` <a class=open href="${x.url.replace(x.ip,x.tailscale_ip)}" target=_blank>Open (Tailscale)</a>`:''}${x.wol?` <button class=wolBtn data-label="WOL (${x.wol_time||''})" onclick="wol('${x.name}',this)">WOL (${x.wol_time||''})</button>${(x.poweroff_method==='ssh'&&F.nas_poweroff===false)||(x.poweroff_method==='command-file'&&F.proxmox_reporter===false)?'':` <button class=poweroffBtn data-label="Power Off (${x.poweroff_time||''})" onclick="poweroff('${x.name}',this)">Power Off (${x.poweroff_time||''})</button>`}`:''}</td></tr>${openVm.has(x.name)&&showVms?`<tr><td colspan=5 class=vmList><div class=vmTable>${[...st.vms].filter(v=>vmFilter==='all'||v.status===vmFilter).sort((a,b)=>((b.status==='running')-(a.status==='running'))||(a.id-b.id)).map(v=>`<div class=vmCell><span class="pill ${v.status==="running"?"on":"off"}">${v.id}${v.ip?' ('+v.ip.split('.').pop()+')':''}</span><span class="pill ${v.status==="running"?"on":"off"}">${v.status==="running"?"Running":"Stopped"}</span><span>${v.name}</span></div>`).join("")}</div></td></tr>`:""}`}).join("");
+}
+const openVm=new Set();
+let vmFilter='all';
+function setVmFilter(f){vmFilter=f;if(f!=="all"){(window.lastDevices||[]).forEach(x=>{if(x.stats&&x.stats.vms)openVm.add(x.name)});}['all','running','stopped'].forEach(k=>document.getElementById('vf-'+k).classList.toggle('sel',k===f));load();}
+function toggleVm(n){openVm.has(n)?openVm.delete(n):openVm.add(n);load();}
+load();setInterval(load,15000);
+</script></body></html>
