@@ -141,23 +141,166 @@ State lives in plain files under `data/` (`stats.json`, `status.json`,
 - [ ] WOL tested on one device; power-off tested on one device
 - [ ] SSH key for NAS power-off is dedicated and sudo is command-restricted
 
+## Setup sequence
+
+Build the page up in this order. Only Step 1 is required; every later step
+is optional and independent — skip a step and the related panel, button, or
+column simply stays off. `config.example.json` is ordered to match these
+steps, and each step below names the exact config keys it uses, how to
+verify it, and what happens if you skip it.
+
+### Step 1 — Core status page (Required)
+
+- **Configure:** `bind`, `port`, `data_dir`, `cache_seconds`, `timezone`,
+  `broadcast`, and `devices[]` (one entry per device: `name`, `type`
+  (`proxmox` | `nas` | `server`), `host_group`, `ip`, `url`). Add `mac` +
+  `wol: true` for Wake-on-LAN buttons (`wol_time` / `poweroff_time` are
+  just button labels with your expected boot/shutdown times).
+- **Verify:** `python3 server.py`, open `http://<server-ip>:8898/` — every
+  device shows On/Off correctly; unplug or ping-fail one device and watch
+  it flip to Off. Test WOL on one device.
+- **If skipped:** this is the page itself — there is nothing to skip.
+
+### Step 2 — Proxmox hosts + reporter (Optional)
+
+Works with **any number of Proxmox hosts** — two, five, or one. Add one
+`host_groups` entry and one `devices[]` entry per host, then install
+`report-stats.sh` on each host (Install step 6) with `COMMAND_ID` equal to
+that device's `poweroff.command_id`.
+
+- **Configure:** `host_groups[]` (`{id, label}`), per-host device fields
+  `poweroff: {"method": "command-file", "command_id": "<id>"}`.
+- **Verify:** within a minute the host row shows CPU/RAM/storage bars and
+  "N VMs, M running"; clicking the host name expands the VM list. The
+  Servers-tab filter (All / Proxmox / NAS) and the Links host filter pick
+  up new hosts automatically.
+- **If skipped:** Proxmox devices still show On/Off and WOL, but no VM
+  lists, no host stats, and no Proxmox power-off button action.
+
+### Step 3 — NAS monitoring + power-off (Optional)
+
+- **Configure:** `snmp_community` (read-only SNMPv2c community; enable SNMP
+  on the NAS). For power-off, the per-device block
+  `poweroff: {"method": "ssh", "user": ..., "key": ..., "command": "sudo -n poweroff"}`
+  plus the dedicated key and one-command sudoers entry on the NAS
+  (Install step 7).
+- **Verify:** `snmpwalk -v2c -c <community> <nas-ip> 1.3.6.1.2.1.25.3.3.1.2`
+  returns CPU values from the status server; the NAS row then shows CPU and
+  per-volume bars. Test the exact SSH command by hand before trusting the
+  button; then test power-off once and wake it with WOL.
+- **If skipped:** NAS devices show On/Off only — no volume bars, no
+  power-off (WOL still works if Step 1 set it up).
+
+### Step 4 — UPS via NUT (Optional)
+
+UPS hardware differs a lot between labs, so this step adapts to yours:
+
+- **Configure:** `ups.host`, `ups.port` (default 3493), `ups.name` (the
+  NUT UPS name, e.g. `ups`), `ups.nominal_watts` (your UPS's watt rating,
+  e.g. 1000 for a 1000 W unit). Also enable `ups-logger.service` so usage
+  history accumulates. Remove the whole `ups` block to disable the panel.
+- **How the numbers work:** the server reads `ups.load` (percent) from NUT
+  and estimates watts as `load% × nominal_watts`, because many UPS units
+  (including popular CyberPower/APC models over USB) don't report real
+  watts. If your UPS *does* report `ups.realpower`, the estimate is still
+  load-based in this version — treat energy/cost figures as estimates.
+- **Verify:** from the status server, `upsc <name>@<host>` prints your
+  UPS's variables (`ups.load`, `battery.charge`, `ups.status: OL`). The
+  panel then shows model/status/battery/load, and after a few minutes the
+  24-hour chart starts filling in.
+- **If skipped:** no UPS panel, no energy charts or cost totals; the rest
+  of the page is unaffected.
+
+### Step 5 — Electricity cost estimate (Optional)
+
+- **Configure:** `rates.*` — `summer_months` (months that use the summer
+  column), `peak_start`/`peak_end` (peak window, 24 h), `part_peak_hours`
+  (list of part-peak hours; all other hours are off-peak), and
+  `peak_winter` / `part_peak_winter` / `peak_summer` / `part_peak_summer` /
+  `off_peak` in $/kWh, plus `legend` (the text shown under the chart).
+  Adapt to any utility tariff: flat-rate plans set all bands equal;
+  two-band plans leave `part_peak_hours` empty; seasonal plans adjust
+  `summer_months`. If your peak *window* differs from 16–21, also adjust
+  the band shading in `page.html` (`drawChart`).
+- **Verify:** the 24-hour chart shows colored rate bands and the legend
+  matches your tariff; Today/Week/Month costs appear under the UPS panel
+  (needs Step 4 logging to have data).
+- **If skipped:** energy still shows in kWh, but costs use the example
+  rates — replace them or ignore the dollar figures. (Costs exclude base
+  charges and taxes; they are estimates.)
+
+### Step 6 — Whole-house utility data import (Optional)
+
+Shows what share of the whole house's energy the lab used each day.
+
+- **Configure:** `utility_daily_file` (path to a JSON file of daily
+  aggregates `[{date, kwh, cost}]` — see `utility-daily.example.json`) and
+  `lab_start_date` (first date lab logging is complete; earlier days show
+  no lab % so partial days don't skew the share).
+- **Worked example — PG&E Green Button:** PG&E is one of many utilities
+  offering a "Green Button" download; the same shape works for any
+  utility that exports interval CSV.
+  1. Log in to your PG&E account and open **Download My Data** (Green
+     Button) under usage/data downloads.
+  2. Choose electricity, a date range (e.g. the last 30–90 days; data lags
+     ~2 days), and download the CSV. PG&E's electric export is hourly.
+  3. Aggregate hourly rows to one row per day: sum kWh, sum cost →
+     `[{"date": "2026-01-01", "kwh": 24.0, "cost": 7.50}, ...]`.
+     A few lines of Python or a spreadsheet pivot does this.
+  4. Save as e.g. `utility-daily.json` next to `config.json` and set
+     `utility_daily_file` to it. Refresh weekly or monthly by repeating.
+- **⚠️ Privacy:** raw utility exports contain your name, service address,
+  and account numbers in header rows. **Never commit or share the raw
+  export.** Keep only the stripped daily aggregates (`date/kwh/cost`) in
+  the file this page reads.
+- **Verify:** the House–Lab table appears under the daily chart with a
+  Lab % column; sanity-check one day against your utility portal.
+- **If skipped:** no House–Lab comparison table; lab-only energy (Step 4/5)
+  still shows.
+
+### Step 7 — Links tab + host groups (Optional)
+
+- **Configure:** `links[]` rows `{name, host, internal, tailscale}`, where
+  `host` matches a `host_groups` id from Step 2. Any number of hosts works:
+  filter buttons are generated from the groups actually present, and rows
+  are sorted by host group, then name.
+- **Verify:** the Links tab shows Name / Internal / Tailscale columns with
+  a host badge per row; each host filter button shows only that host's
+  links; clicking an address opens it.
+- **If skipped:** leave `links` empty — the tab shows an empty table.
+
+### Step 8 — Tailscale addresses (Optional)
+
+- **Configure:** per-device `tailscale_ip` (Step 1) and per-link
+  `tailscale` URL (Step 7). Devices with a Tailscale IP show a `TS <ip>`
+  line under the LAN address and gain an **Open (Tailscale)** button next
+  to **Open (local)**; links fill the Tailscale column.
+- **Verify:** from a Tailscale-connected phone off your LAN, the status
+  page loads via the server's Tailscale IP and Open (Tailscale) reaches
+  each device. (Devices without their own Tailscale IP can still be
+  reached through a LAN subnet route if you advertise one.)
+- **If skipped:** only local addresses and Open (local) buttons appear.
+
 ## Configuration reference (`config.json`)
 
-| Key | Meaning |
-|---|---|
-| `port`, `bind` | Listen port/address (default 8898 / 0.0.0.0) |
-| `data_dir` | State directory, relative to the project folder (default `data`) |
-| `timezone` | IANA zone for daily/hourly energy buckets |
-| `broadcast` | LAN broadcast address for WOL magic packets |
-| `snmp_community` | SNMPv2c community for NAS queries |
-| `cache_seconds` | How long `/api/status` results are cached (default 5) |
-| `ups.host/port/name/nominal_watts` | NUT server and UPS name; watts estimate = load% × nominal |
-| `rates.*` | Time-of-use tariff: summer months, peak window, part-peak hours, $/kWh per band, legend text |
-| `utility_daily_file` | Optional JSON file (see `utility-daily.example.json`) with `[{date, kwh, cost}]` whole-house daily totals; `null` disables the comparison |
-| `lab_start_date` | First date lab energy logging is complete; earlier days show no lab % (avoids partial-day skew). `null` = always show |
-| `host_groups` | `[{id, label}]` groups used by the Links filter and host badges |
-| `devices[]` | One entry per device (below) |
-| `links[]` | `{name, host, internal, tailscale}` rows for the Links tab; sorted by host group then name in the file order you give — keep them grouped |
+In Setup-sequence order:
+
+| Step | Key | Meaning |
+|---|---|---|
+| 1 | `bind`, `port` | Listen address/port (default 0.0.0.0 / 8898) |
+| 1 | `data_dir` | State directory, relative to the project folder (default `data`) |
+| 1 | `cache_seconds` | How long `/api/status` results are cached (default 5) |
+| 1 | `timezone` | IANA zone for daily/hourly energy buckets |
+| 1 | `broadcast` | LAN broadcast address for WOL magic packets |
+| 1 | `devices[]` | One entry per device (fields below) |
+| 2 | `host_groups` | `[{id, label}]` — one per Proxmox host (any number) plus e.g. `nas`; drives filters and badges |
+| 3 | `snmp_community` | SNMPv2c community for NAS queries |
+| 4 | `ups.host/port/name/nominal_watts` | NUT server + UPS name; watts estimate = load% × nominal |
+| 5 | `rates.*` | Time-of-use tariff: summer months, peak window, part-peak hours, $/kWh per band, legend text |
+| 6 | `utility_daily_file` | JSON file (see `utility-daily.example.json`) with `[{date, kwh, cost}]` whole-house daily totals; `null` disables the comparison |
+| 6 | `lab_start_date` | First date lab energy logging is complete; earlier days show no lab % (avoids partial-day skew). `null` = always show |
+| 7 | `links[]` | `{name, host, internal, tailscale}` rows for the Links tab; sorted by host group then name |
+| 8 | `devices[].tailscale_ip`, `links[].tailscale` | Tailscale address/button per device and link; empty/absent hides them |
 
 Device fields: `name`, `type` (`proxmox` | `nas` | `server`), `host_group`
 (must match a `host_groups` id), `ip`, `url` (the Open button target),
@@ -211,10 +354,9 @@ the script runs `shutdown -h now`. `report-boot.sh` POSTs `/boot` at boot
   uses a fixed 1200px viewport so phones get a scaled desktop layout.
 - **NAS brand**: `nas_stats()` uses the Synology volume MIB; for other
   vendors, replace the volume walk with your vendor's OIDs.
-- **Whole-house data**: export daily totals from your utility (many offer a
-  "Green Button" CSV download), aggregate to `[{date, kwh, cost}]`, save as
-  e.g. `utility-daily.json`, and point `utility_daily_file` at it. Keep only
-  the aggregates — utility exports often contain account identifiers.
+- **Whole-house data**: see Setup sequence Step 6 for the full walkthrough
+  (including a PG&E Green Button example). Keep only daily aggregates —
+  utility exports often contain account identifiers.
 
 ## Troubleshooting
 

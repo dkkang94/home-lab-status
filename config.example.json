@@ -1,1 +1,155 @@
-{"_comment":"Copy this file to config.json and edit every value for your own network. All addresses below are placeholders.","bind":"0.0.0.0","broadcast":"192.168.1.255","cache_seconds":5,"data_dir":"data","devices":[{"host_group":"host-a","ip":"192.168.1.20","mac":"XX:XX:XX:XX:XX:XX","name":"Proxmox Host A","poweroff":{"command_id":"host-a","method":"command-file"},"poweroff_time":"~2 min","tailscale_ip":"100.64.0.2","type":"proxmox","url":"https://192.168.1.20:8006","wol":true,"wol_time":"~5 min"},{"host_group":"host-b","ip":"192.168.1.21","mac":"XX:XX:XX:XX:XX:XX","name":"Proxmox Host B","poweroff":{"command_id":"host-b","method":"command-file"},"poweroff_time":"~2 min","tailscale_ip":"100.64.0.3","type":"proxmox","url":"https://192.168.1.21:8006","wol":true,"wol_time":"~10 min"},{"host_group":"nas","ip":"192.168.1.30","mac":"XX:XX:XX:XX:XX:XX","name":"NAS 1","poweroff":{"command":"sudo -n poweroff","key":"~/.ssh/id_ed25519_nas","method":"ssh","user":"nasuser"},"poweroff_time":"~2 min","tailscale_ip":"100.64.0.4","type":"nas","url":"https://192.168.1.30:5001","wol":true,"wol_time":"~3 min"},{"host_group":"nas","ip":"192.168.1.31","mac":"XX:XX:XX:XX:XX:XX","name":"NAS 2","type":"nas","url":"https://192.168.1.31:5001","wol":false}],"host_groups":[{"id":"host-a","label":"Host A"},{"id":"host-b","label":"Host B"},{"id":"nas","label":"NAS"}],"lab_start_date":null,"links":[{"host":"host-a","internal":"http://192.168.1.40:8898/","name":"Home Lab Status","tailscale":"http://100.64.0.5:8898/"},{"host":"host-a","internal":"https://192.168.1.20:8006/","name":"Proxmox Host A","tailscale":"https://100.64.0.2:8006/"},{"host":"host-b","internal":"https://192.168.1.21:8006/","name":"Proxmox Host B","tailscale":"https://100.64.0.3:8006/"},{"host":"nas","internal":"https://192.168.1.30:5001/","name":"NAS 1 DSM","tailscale":"https://100.64.0.4:5001/"},{"host":"host-a","internal":"http://192.168.1.50/","name":"Example Service (no Tailscale IP)","tailscale":""}],"port":8898,"rates":{"_comment":"Example time-of-use rates in $/kWh (replace with your utility's tariff).","legend":"Peak 16–21 · Part-peak 15–16, 21–24 · Off-peak 0–15 (example rates, edit in config)","off_peak":0.22558,"part_peak_hours":[15,21,22,23],"part_peak_summer":0.4276,"part_peak_winter":0.39428,"peak_end":21,"peak_start":16,"peak_summer":0.53809,"peak_winter":0.41099,"summer_months":[6,7,8,9]},"snmp_community":"public","timezone":"America/Los_Angeles","ups":{"host":"192.168.1.10","name":"ups","nominal_watts":1000,"port":3493},"utility_daily_file":null}
+{
+  "_comment": "Copy this file to config.json and edit every value for your own network. All addresses below are placeholders. Keys are ordered to match the README 'Setup sequence': 1 core/devices, 2 host groups + reporters, 3 NAS, 4 UPS, 5 rates, 6 utility import, 7 links, 8 Tailscale.",
+  "_step1_core": "Step 1 (required): server basics + device list (ping status)",
+  "bind": "0.0.0.0",
+  "port": 8898,
+  "data_dir": "data",
+  "cache_seconds": 5,
+  "timezone": "America/Los_Angeles",
+  "broadcast": "192.168.1.255",
+  "devices": [
+    {
+      "host_group": "host-a",
+      "ip": "192.168.1.20",
+      "mac": "XX:XX:XX:XX:XX:XX",
+      "name": "Proxmox Host A",
+      "poweroff": {
+        "command_id": "host-a",
+        "method": "command-file"
+      },
+      "poweroff_time": "~2 min",
+      "tailscale_ip": "100.64.0.2",
+      "type": "proxmox",
+      "url": "https://192.168.1.20:8006",
+      "wol": true,
+      "wol_time": "~5 min"
+    },
+    {
+      "host_group": "host-b",
+      "ip": "192.168.1.21",
+      "mac": "XX:XX:XX:XX:XX:XX",
+      "name": "Proxmox Host B",
+      "poweroff": {
+        "command_id": "host-b",
+        "method": "command-file"
+      },
+      "poweroff_time": "~2 min",
+      "tailscale_ip": "100.64.0.3",
+      "type": "proxmox",
+      "url": "https://192.168.1.21:8006",
+      "wol": true,
+      "wol_time": "~10 min"
+    },
+    {
+      "host_group": "nas",
+      "ip": "192.168.1.30",
+      "mac": "XX:XX:XX:XX:XX:XX",
+      "name": "NAS 1",
+      "poweroff": {
+        "command": "sudo -n poweroff",
+        "key": "~/.ssh/id_ed25519_nas",
+        "method": "ssh",
+        "user": "nasuser"
+      },
+      "poweroff_time": "~2 min",
+      "tailscale_ip": "100.64.0.4",
+      "type": "nas",
+      "url": "https://192.168.1.30:5001",
+      "wol": true,
+      "wol_time": "~3 min"
+    },
+    {
+      "host_group": "nas",
+      "ip": "192.168.1.31",
+      "mac": "XX:XX:XX:XX:XX:XX",
+      "name": "NAS 2",
+      "type": "nas",
+      "url": "https://192.168.1.31:5001",
+      "wol": false
+    }
+  ],
+  "_step2_hosts": "Step 2 (optional): Proxmox host groups + reporters. Add one group per Proxmox host — any number of hosts works. Each host runs report-stats.sh with COMMAND_ID matching its device poweroff.command_id.",
+  "host_groups": [
+    {
+      "id": "host-a",
+      "label": "Host A"
+    },
+    {
+      "id": "host-b",
+      "label": "Host B"
+    },
+    {
+      "id": "nas",
+      "label": "NAS"
+    }
+  ],
+  "_step3_nas": "Step 3 (optional): NAS SNMP monitoring. NAS power-off is the per-device poweroff block above (SSH key + restricted sudoers on the NAS).",
+  "snmp_community": "public",
+  "_step4_ups": "Step 4 (optional): UPS via NUT. name@host:port of your NUT server; nominal_watts = your UPS watt rating (watts are estimated as load% x nominal_watts). Remove the whole ups block to disable the UPS panel.",
+  "ups": {
+    "host": "192.168.1.10",
+    "name": "ups",
+    "nominal_watts": 1000,
+    "port": 3493
+  },
+  "_step5_rates": "Step 5 (optional): electricity cost estimate. Replace with your utility's time-of-use tariff ($/kWh). summer_months picks the summer column; peak_start..peak_end is the peak window; part_peak_hours lists part-peak hours; everything else is off-peak.",
+  "rates": {
+    "legend": "Peak 16-21 - Part-peak 15-16, 21-24 - Off-peak 0-15 (example rates, edit in config)",
+    "off_peak": 0.22558,
+    "part_peak_hours": [
+      15,
+      21,
+      22,
+      23
+    ],
+    "part_peak_summer": 0.4276,
+    "part_peak_winter": 0.39428,
+    "peak_end": 21,
+    "peak_start": 16,
+    "peak_summer": 0.53809,
+    "peak_winter": 0.41099,
+    "summer_months": [
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "_step6_utility": "Step 6 (optional): whole-house utility data. Point utility_daily_file at a JSON file of daily aggregates [{date,kwh,cost}] (see utility-daily.example.json). Never commit raw utility exports — they contain account numbers. lab_start_date hides the lab % for partial logging days.",
+  "utility_daily_file": null,
+  "lab_start_date": null,
+  "_step7_links": "Step 7 (optional): Links tab rows. host must match a host_groups id. Keep rows grouped by host; the page sorts by host group, then name.",
+  "links": [
+    {
+      "host": "host-a",
+      "internal": "http://192.168.1.40:8898/",
+      "name": "Home Lab Status",
+      "tailscale": "http://100.64.0.5:8898/"
+    },
+    {
+      "host": "host-a",
+      "internal": "https://192.168.1.20:8006/",
+      "name": "Proxmox Host A",
+      "tailscale": "https://100.64.0.2:8006/"
+    },
+    {
+      "host": "host-b",
+      "internal": "https://192.168.1.21:8006/",
+      "name": "Proxmox Host B",
+      "tailscale": "https://100.64.0.3:8006/"
+    },
+    {
+      "host": "nas",
+      "internal": "https://192.168.1.30:5001/",
+      "name": "NAS 1 DSM",
+      "tailscale": "https://100.64.0.4:5001/"
+    },
+    {
+      "host": "host-a",
+      "internal": "http://192.168.1.50/",
+      "name": "Example Service (no Tailscale IP)",
+      "tailscale": ""
+    }
+  ],
+  "_step8_tailscale": "Step 8 (optional): Tailscale. Per-device tailscale_ip (Step 1 devices) enables the TS address line and the Open (Tailscale) button; per-link tailscale (Step 7) fills the Tailscale column. Leave empty/absent to hide them."
+}
