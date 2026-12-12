@@ -10,7 +10,7 @@ It was built for a real two-Proxmox-host + three-NAS home lab and is shared so
 you can adapt it to yours. Everything site-specific lives in one
 `config.json`; the code itself contains no addresses, MACs, or names.
 
-See the architecture diagram below.
+See the demo screenshots below.
 
 ![Home Lab Status dashboard](docs/screenshot.png)
 
