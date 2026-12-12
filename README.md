@@ -1,5 +1,7 @@
 # Home Lab Status
 
+한국어: [README.ko.md](README.ko.md)
+
 A small, dependency-free status dashboard for a home lab: Proxmox VE hosts,
 NAS boxes, a UPS, and the energy they use — on one page, with Wake-on-LAN and
 power-off controls and a handy links tab.
