@@ -1,0 +1,11 @@
+[Unit]
+Description=Report boot completion to Home Lab Status
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/report-boot.sh
+
+[Install]
+WantedBy=multi-user.target
