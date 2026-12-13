@@ -215,13 +215,16 @@ function buildTree(){
 const repoOpen=new Set();
 function repoOwner(p){const r=p.repo||'';const i=r.indexOf('/');return i>0?r.slice(0,i):'(local)';}
 function toggleRepoGroup(owner){repoOpen.has(owner)?repoOpen.delete(owner):repoOpen.add(owner);buildRepoList();}
+function soloRepo(key){projChecked.clear();projChecked.add(key);buildTree();renderProjects();}
+function setAllRepos(on){projChecked.clear();if(on)projData.projects.forEach(p=>projChecked.add(projKey(p)));buildTree();renderProjects();}
 function setRepoExpanded(on){repoOpen.clear();if(on&&projData)projData.projects.forEach(p=>repoOpen.add(repoOwner(p)));buildRepoList();}
 function buildRepoList(){
  if(!projData)return;
  const q=(document.getElementById('repoFilter').value||'').trim().toLowerCase();
  const byO={};
  projData.projects.forEach(p=>{const o=repoOwner(p);(byO[o]=byO[o]||[]).push(p);});
- let html='';
+ const allKeys=projData.projects.map(projKey).join('\u0001');
+ let html=`<div class=repoGroup><input type=checkbox${groupState(projData.projects)} onchange="toggleGroup('${escAttr(allKeys)}',this.checked)"><span onclick="setAllRepos(true)">All repos</span><span class=cnt>${projData.projects.length}</span></div>`;
  Object.keys(byO).sort((a,b)=>a.localeCompare(b)).forEach(o=>{
   const list=byO[o].slice().sort((a,b)=>(a.repo||a.name).localeCompare(b.repo||b.name));
   const shown=q?list.filter(p=>((p.repo||'')+' '+p.name+' '+p.folder).toLowerCase().includes(q)):list;
@@ -229,7 +232,7 @@ function buildRepoList(){
   const open=q?true:repoOpen.has(o);
   const keys=list.map(projKey).join('\u0001');
   html+=`<div class=repoGroup><input type=checkbox${groupState(list)} onchange="toggleGroup('${escAttr(keys)}',this.checked)"><span onclick="toggleRepoGroup('${o.replace(/'/g,"\\'")}')">${open?'\u25be':'\u25b8'} ${o}</span><span class=cnt>${q?shown.length+' / ':''}${list.length}</span></div>`;
-  if(open){shown.forEach(p=>{const k=projKey(p);const label=p.repo||p.name;html+=`<div class=repoRow style="padding-left:24px"><input type=checkbox${projChecked.has(k)?' checked':''} onchange="toggleProject('${escAttr(k)}',this.checked)"><span title="${p.name} · ${p.folder}">${label}</span></div>`;});}
+  if(open){shown.forEach(p=>{const k=projKey(p);const label=p.repo||p.name;html+=`<div class=repoRow style="padding-left:24px"><input type=checkbox${projChecked.has(k)?' checked':''} onchange="toggleProject('${escAttr(k)}',this.checked)"><span title="${p.name} · ${p.folder} — click to show only this repo" style="cursor:pointer" onclick="soloRepo('${escAttr(k)}')">${label}</span></div>`;});}
  });
  const el=document.getElementById('repoRows');
  el.innerHTML=html||'<div class=repoRow>No repos.</div>';
