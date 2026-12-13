@@ -52,6 +52,14 @@ See the demo screenshots below.
   page shows what share of the house's energy the lab used each day.
 - **Links tab** — a table of your services with Internal and Tailscale
   addresses side by side, sorted by host group, filterable by host.
+- **Projects tab** — browse a local collection of source-code projects
+  (e.g. GitHub repos you cloned for reference): folder tree on the left,
+  search and sorting, per-project folder + last-fetched date, and one-click
+  downloads of dated zip backups plus the collection's README/PDF index.
+- **Personal projects** — your own GitLab (self-hosted) and GitHub projects
+  merged into the same table under **Personal project**, grouped by
+  GitLab/GitHub, with last-activity dates and archive downloads (private
+  GitLab archives are proxied by the server, so the browser needs no token).
 - **Server filters** — All / Proxmox / NAS on the Servers tab.
 - **Open (local) / Open (Tailscale)** buttons per device when a Tailscale IP
   is configured; the Tailscale address is shown under the LAN address.
@@ -95,6 +103,8 @@ State lives in plain files under `data/` (`stats.json`, `status.json`,
 - Optional: Proxmox VE hosts with `curl` (for host/VM stats and power-off)
 - Optional: SSH access to NAS units (for NAS power-off)
 - Optional: Tailscale (only for the Tailscale address column/buttons)
+- Optional: a self-hosted GitLab and/or a GitHub account (only for the
+  Personal projects list in Step 10)
 
 ## Install
 
@@ -191,6 +201,8 @@ step says exactly which machine each command runs on.
 - [ ] UPS panel shows real values, or `features.ups` set `false` (Step 4)
 - [ ] WOL tested on one device; power-off tested on one device
 - [ ] SSH key for NAS power-off is dedicated and sudo is command-restricted (Step 3)
+- [ ] Projects tab lists your collection, or `features.projects_tab` set `false` (Step 9)
+- [ ] GitLab token file is `chmod 600` and scoped read-only (Step 10)
 
 ## Setup sequence
 
@@ -219,6 +231,8 @@ The current flags are reported in `/api/status` as `features`.
 | `utility_import` | 6 | Whole-house file ignored; House–Lab table hidden |
 | `links_tab` | 7 | Links tab hidden; no links sent to the page |
 | `tailscale_buttons` | 8 | TS address lines, Open (Tailscale) buttons, and the Links Tailscale column hidden |
+| `projects_tab` | 9 | Projects tab hidden; `/api/projects`, `/api/personal`, `/info/*` return 404 |
+| `personal_projects` | 10 | Personal project group omitted; `/api/personal` and the GitLab archive proxy return 404 |
 
 ### Step 1 — Core status page (Required)
 
@@ -966,6 +980,86 @@ http://<status-server-tailscale-ip>:8898/
 
 - **If skipped:** only local addresses and Open (local) buttons appear.
 
+### Step 9 — Projects tab (Optional)
+
+**Feature flag:** `features.projects_tab` (set `false` to hide the Projects
+tab and disable its endpoints).
+
+The Projects tab displays a *project info backup*: a folder of dated
+snapshots of a source-code collection you keep locally (for example, GitHub
+repos cloned for reference). The newest dated folder is used automatically.
+
+- **Configure:** `projects.info_dir` — folder holding dated subfolders
+  `YYYY-MM-DD/`, each with `readme.md`, one zip per project, and
+  `readme.pdf`. `projects.clones_dir` is optional: when set, each project's
+  last-fetched date is read from `<clones_dir>/<path>/.git/FETCH_HEAD`
+  (falling back to the `.git` or folder mtime).
+- **readme.md format:** one Markdown table with columns
+  `Path | Project | Description | Repo | Commit | Zip | Size` and an
+  optional 8th column `Fetched` (`YYYY-MM-DD`). `Project` may be a Markdown
+  link — it becomes the project's archive URL. A header line like
+  `Total: 96M` sets the displayed total size; without it, sizes are summed.
+  The bundled demo (`demo/projects-info/2026-01-15/`) is a complete,
+  fictional example of the format.
+- **Downloads:** each row's Download button serves that project's zip from
+  the dated folder; the README.md / PDF buttons serve the index files.
+  Only `.zip`, `.md`, and `.pdf` basenames inside the dated folder are
+  served — path traversal is rejected.
+
+**Run on: Status server** — point `projects.info_dir` at your backup
+folder (or the demo folder for a first look), restart, and verify the API:
+
+```bash
+curl -s http://127.0.0.1:8898/api/projects | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['date'], d['count'], 'projects,', d['total'])"
+curl -sI http://127.0.0.1:8898/info/readme.pdf | head -3
+```
+
+**Run on: Your browser / utility website** — open the Projects tab,
+expand a folder in the tree, search for a project, and download one zip:
+
+```text
+http://<status-server-ip>:8898/
+```
+
+- **If skipped:** the Projects tab stays empty; set
+  `features.projects_tab: false` to hide it entirely.
+
+### Step 10 — Personal projects: GitLab + GitHub (Optional)
+
+**Feature flag:** `features.personal_projects` (set `false` to omit the
+Personal project group; requires Step 9's tab).
+
+Your own projects from a self-hosted GitLab and/or GitHub appear in the
+Projects table under **Personal project**, grouped by GitLab/GitHub in the
+tree, with last-activity dates. Project names link to the project page;
+Download fetches a source archive (GitLab archives are proxied by the
+server with its token, so private projects work without a browser login).
+
+- **Configure:** `projects.personal.gitlab_url` (your GitLab base URL),
+  `projects.personal.gitlab_token_file` (path to a file containing a
+  personal access token with `read_api` scope), and/or
+  `projects.personal.github_user` (public repos only, no token needed).
+  Either source can be used alone. Results are cached for 10 minutes.
+- **Demo mode:** `projects.personal.demo_file` serves example items from a
+  JSON file instead of calling the APIs (used by the demo config and
+  screenshots).
+
+**Run on: Your browser / utility website** — create the GitLab token:
+GitLab → your avatar → **Preferences → Access tokens → Add new token**,
+scope **`read_api`** only, then copy the token.
+
+**Run on: Status server** — store the token in a file only the server user
+can read, then verify both sources:
+
+```bash
+umask 077
+printf '%s' '<paste-token>' > ~/.gitlab-token
+chmod 600 ~/.gitlab-token
+curl -s http://127.0.0.1:8898/api/personal | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d['items']), 'personal projects, errors:', d['errors'])"
+```
+
+- **If skipped:** the Projects tab shows only the Step 9 collection.
+
 ## Configuration reference (`config.json`)
 
 In Setup-sequence order:
@@ -987,6 +1081,11 @@ In Setup-sequence order:
 | 6 | `lab_start_date` | First date lab energy logging is complete; earlier days show no lab % (avoids partial-day skew). `null` = always show |
 | 7 | `links[]` | `{name, host, internal, tailscale}` rows for the Links tab; sorted by host group then name |
 | 8 | `devices[].tailscale_ip`, `links[].tailscale` | Tailscale address/button per device and link; empty/absent hides them |
+| 9 | `projects.info_dir` | Folder of dated project info backups (`YYYY-MM-DD/readme.md` + zips + `readme.pdf`); newest is shown |
+| 9 | `projects.clones_dir` | Optional local clone root; supplies last-fetched dates from `.git/FETCH_HEAD` |
+| 10 | `projects.personal.gitlab_url`, `projects.personal.gitlab_token_file` | Self-hosted GitLab base URL + token file (`read_api`); enables the GitLab group and archive proxy |
+| 10 | `projects.personal.github_user` | GitHub username whose public repos join the Personal project group |
+| 10 | `projects.personal.demo_file` | JSON file with example personal items; when set, APIs are not called (demo/screenshots) |
 | — | `features.*` | ON/OFF toggles per subsystem (see Feature toggles above); missing = `true` |
 
 Device fields: `name`, `type` (`proxmox` | `nas` | `server`), `host_group`
@@ -1089,6 +1188,9 @@ the script runs `shutdown -h now`. `report-boot.sh` POSTs `/boot` at boot
 | `utility-daily.demo.json` | Fictional whole-house daily totals matching the demo config |
 | `docs/screenshot*.png` | Demo screenshots (all data fictional) |
 | `utility-daily.example.json` | Format example for whole-house daily totals |
+| `demo/projects-info/` | Fictional demo project collection (readme.md, zips, readme.pdf) for the Projects tab |
+| `demo/personal-demo.json` | Fictional Personal project examples (GitLab/GitHub) for demos and screenshots |
+| `tests/test_projects.py` | Projects-tab parser and demo-data tests |
 | `systemd/*.service` | Units for the server, logger, and boot reporter |
 
 ## License

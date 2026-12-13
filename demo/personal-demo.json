@@ -1,0 +1,82 @@
+{
+  "items": [
+    {
+      "source": "GitLab",
+      "id": 101,
+      "name": "atlas-notes",
+      "ns": "demo-user",
+      "path": "demo-user/atlas-notes",
+      "desc": "My fork of atlas-notes with a dark theme.",
+      "web": "https://gitlab.example.com/demo-user/atlas-notes",
+      "branch": "main",
+      "date": "2026-01-14"
+    },
+    {
+      "source": "GitLab",
+      "id": 102,
+      "name": "lab-inventory",
+      "ns": "demo-user",
+      "path": "demo-user/lab-inventory",
+      "desc": "Home lab inventory: devices, cables, and spare parts.",
+      "web": "https://gitlab.example.com/demo-user/lab-inventory",
+      "branch": "main",
+      "date": "2026-01-09"
+    },
+    {
+      "source": "GitLab",
+      "id": 103,
+      "name": "garden-sensors",
+      "ns": "lab-notes",
+      "path": "lab-notes/garden-sensors",
+      "desc": "Soil moisture sensor firmware and dashboards.",
+      "web": "https://gitlab.example.com/lab-notes/garden-sensors",
+      "branch": "main",
+      "date": "2025-12-27"
+    },
+    {
+      "source": "GitLab",
+      "id": 104,
+      "name": "photo-archive-tools",
+      "ns": "demo-user",
+      "path": "demo-user/photo-archive-tools",
+      "desc": "Scripts for deduplicating and archiving family photos.",
+      "web": "https://gitlab.example.com/demo-user/photo-archive-tools",
+      "branch": "main",
+      "date": "2025-12-18"
+    },
+    {
+      "source": "GitHub",
+      "id": 201,
+      "name": "pixel-forge",
+      "ns": "demo-user",
+      "path": "demo-user/pixel-forge",
+      "desc": "Browser-based image editor with layers and filters.",
+      "web": "https://github.com/demo-user/pixel-forge",
+      "branch": "main",
+      "date": "2026-01-13"
+    },
+    {
+      "source": "GitHub",
+      "id": 202,
+      "name": "csv-mender",
+      "ns": "demo-user",
+      "path": "demo-user/csv-mender",
+      "desc": "Fix broken CSV files: encoding, delimiters, stray quotes.",
+      "web": "https://github.com/demo-user/csv-mender",
+      "branch": "main",
+      "date": "2026-01-06"
+    },
+    {
+      "source": "GitHub",
+      "id": 203,
+      "name": "dotfiles",
+      "ns": "demo-user",
+      "path": "demo-user/dotfiles",
+      "desc": "Shell, editor, and terminal configuration.",
+      "web": "https://github.com/demo-user/dotfiles",
+      "branch": "main",
+      "date": "2025-12-20"
+    }
+  ],
+  "errors": []
+}

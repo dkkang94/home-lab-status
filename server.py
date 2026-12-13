@@ -8,7 +8,7 @@ estimated energy usage and cost, Wake-on-LAN, and power-off controls.
 All site-specific values live in config.json (copy config.example.json).
 Python 3 standard library only.
 """
-import json, os, socket, subprocess, pathlib, re, threading, time as _time
+import json, os, socket, subprocess, pathlib, re, shutil, threading, time as _time
 from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
@@ -40,7 +40,10 @@ RATES = CFG.get("rates", {})
 CACHE_SECONDS = CFG.get("cache_seconds", 5)
 FEATURE_DEFAULTS = {"proxmox_reporter": True, "nas_snmp": True, "nas_poweroff": True,
                     "ups": True, "cost_estimate": True, "utility_import": True,
-                    "links_tab": True, "tailscale_buttons": True}
+                    "links_tab": True, "tailscale_buttons": True,
+                    "projects_tab": True, "personal_projects": True}
+PROJECTS_CFG = CFG.get("projects", {}) or {}
+PERSONAL_CFG = PROJECTS_CFG.get("personal", {}) or {}
 FEATURES = {**FEATURE_DEFAULTS, **(CFG.get("features") or {})}
 
 
@@ -497,6 +500,209 @@ def find_device(name):
     return None
 
 
+
+
+# ---------------- Projects tab ----------------
+# Reads a dated "info backup" folder produced by your own project-collection
+# workflow: <info_dir>/YYYY-MM-DD/readme.md (one table), one zip per project,
+# and readme.pdf. The newest dated folder is used automatically.
+#
+# readme.md table columns:
+#   | Path | Project | Description | Repo | Commit | Zip | Size | [Fetched] |
+# Project may be a Markdown link (used as the archive URL). Fetched is an
+# optional YYYY-MM-DD "last fetched" date; without it, the date comes from
+# <clones_dir>/<path>/.git/FETCH_HEAD when clones_dir is configured.
+
+_proj_cache = {"mtime": None, "data": None}
+
+
+def _latest_info_dir():
+    info_dir = PROJECTS_CFG.get("info_dir")
+    if not info_dir:
+        return None
+    base = pathlib.Path(info_dir)
+    if not base.is_absolute():
+        base = BASE / base
+    if (base / "readme.md").exists():
+        return base
+    dated = sorted([d for d in base.glob("????-??-??") if d.is_dir()], reverse=True)
+    return dated[0] if dated else None
+
+
+def _size_to_bytes(txt):
+    m = re.match(r"([0-9.]+)\s*([KMGT]?)", str(txt).strip(), re.I)
+    if not m:
+        return 0
+    mult = {"": 1, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}[m.group(2).upper()]
+    return float(m.group(1)) * mult
+
+
+def _fmt_bytes(n):
+    for unit, div in (("T", 1e12), ("G", 1e9), ("M", 1e6), ("K", 1e3)):
+        if n >= div:
+            v = n / div
+            return f"{v:.1f}{unit}" if v < 10 else f"{v:.0f}{unit}"
+    return f"{n:.0f}B"
+
+
+def parse_projects_readme(text):
+    """Pure parser: readme.md text -> (rows, total_str)."""
+    rows = []
+    total = None
+    m = re.search(r"Total:\s*([0-9.]+\s*[KMGT]?)", text)
+    if m:
+        total = m.group(1).replace(" ", "")
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("|") or line.count("|") < 8:
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) < 7 or cells[0] in ("Path", "---") or set(cells[0]) <= set("-: "):
+            continue
+        path = cells[0].strip("`")
+        if not path or path == "Path":
+            continue
+        folder = path.rsplit("/", 1)[0] if "/" in path else "."
+        name = path.rsplit("/", 1)[-1]
+        arch = None
+        lm = re.match(r"\[(.*?)\]\((.*?)\)", cells[1])
+        if lm:
+            name, arch = lm.group(1), lm.group(2)
+        repo = cells[3].strip("`")
+        repo = repo.replace("https://github.com/", "").rstrip("/")
+        if repo in ("-", "local", ""):
+            repo = ""
+        rows.append(dict(path=path, folder=folder, name=name, arch=arch,
+                         desc=cells[2], repo=repo, commit=cells[4].strip("`"),
+                         zip=cells[5].strip("`"), size=cells[6],
+                         fetched=cells[7] if len(cells) > 7 else ""))
+    if total is None:
+        total = _fmt_bytes(sum(_size_to_bytes(r["size"]) for r in rows))
+    return rows, total
+
+
+def projects_data():
+    d = _latest_info_dir()
+    if d is None:
+        return dict(date="", total="0", count=0, folders=[], projects=[])
+    readme = d / "readme.md"
+    try:
+        mtime = readme.stat().st_mtime
+    except OSError:
+        return dict(date="", total="0", count=0, folders=[], projects=[])
+    if _proj_cache["data"] is not None and _proj_cache["mtime"] == mtime:
+        return _proj_cache["data"]
+    rows, total = parse_projects_readme(readme.read_text(errors="replace"))
+    clones_dir = PROJECTS_CFG.get("clones_dir")
+    if clones_dir:
+        cbase = pathlib.Path(os.path.expanduser(clones_dir))
+        for r in rows:
+            if r["fetched"]:
+                continue
+            for cand in (cbase / r["path"] / ".git" / "FETCH_HEAD",
+                         cbase / r["path"] / ".git", cbase / r["path"]):
+                if cand.exists():
+                    r["fetched"] = _time.strftime("%Y-%m-%d", _time.localtime(cand.stat().st_mtime))
+                    break
+    folders = sorted({r["folder"] for r in rows})
+    data = dict(date=d.name, total=total, count=len(rows), folders=folders, projects=rows)
+    _proj_cache["mtime"] = mtime
+    _proj_cache["data"] = data
+    return data
+
+
+# ---------------- Personal projects (GitLab / GitHub) ----------------
+# Optional. Configure projects.personal in config.json:
+#   gitlab_url        e.g. "http://192.168.1.50" (your self-hosted GitLab)
+#   gitlab_token_file path to a file containing a personal access token
+#   github_user       your GitHub username (public repos, no token needed)
+#   demo_file         JSON file with example items (used instead of live APIs)
+# The GitLab token stays on the server; archives of private GitLab projects
+# are proxied through /personal/gitlab/<id> so the browser needs no token.
+
+_personal_cache = {"ts": 0, "data": None}
+
+
+def _personal_demo():
+    demo = PERSONAL_CFG.get("demo_file")
+    if not demo:
+        return None
+    p = pathlib.Path(demo)
+    if not p.is_absolute():
+        p = BASE / p
+    if not p.exists():
+        return None
+    data = json.loads(p.read_text())
+    items = data.get("items", data) if isinstance(data, dict) else data
+    return dict(items=items, errors=[])
+
+
+def personal_data():
+    demo = _personal_demo()
+    if demo is not None:
+        return demo
+    now = _time.time()
+    if _personal_cache["data"] is not None and now - _personal_cache["ts"] < 600:
+        return _personal_cache["data"]
+    import urllib.request
+    items, errors = [], []
+    gl_url = (PERSONAL_CFG.get("gitlab_url") or "").rstrip("/")
+    if gl_url:
+        try:
+            token = pathlib.Path(os.path.expanduser(
+                PERSONAL_CFG.get("gitlab_token_file", "~/.gitlab-token"))).read_text().strip()
+            req = urllib.request.Request(
+                gl_url + "/api/v4/projects?membership=true&per_page=100&order_by=last_activity_at&sort=desc",
+                headers={"PRIVATE-TOKEN": token})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                gl = json.loads(r.read())
+            for p in gl:
+                items.append(dict(
+                    source="GitLab", id=p["id"], name=p["name"],
+                    ns=p["namespace"]["path"], path=p["path_with_namespace"],
+                    desc=p.get("description") or "", web=p["web_url"],
+                    branch=p.get("default_branch") or "main",
+                    date=(p.get("last_activity_at") or "")[:10]))
+        except Exception as e:
+            errors.append(f"GitLab: {type(e).__name__}")
+    gh_user = PERSONAL_CFG.get("github_user")
+    if gh_user:
+        try:
+            req = urllib.request.Request(
+                f"https://api.github.com/users/{gh_user}/repos?per_page=100&sort=pushed",
+                headers={"User-Agent": "home-lab-status",
+                         "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                gh = json.loads(r.read())
+            for p in gh:
+                items.append(dict(
+                    source="GitHub", id=p["id"], name=p["name"],
+                    ns=p["owner"]["login"], path=p["full_name"],
+                    desc=p.get("description") or "", web=p["html_url"],
+                    branch=p.get("default_branch") or "main",
+                    date=(p.get("pushed_at") or "")[:10]))
+        except Exception as e:
+            errors.append(f"GitHub: {type(e).__name__}")
+    data = dict(items=items, errors=errors)
+    if items:
+        _personal_cache["data"] = data
+        _personal_cache["ts"] = now
+    return data
+
+
+def gitlab_archive(pid):
+    """Fetch a GitLab project archive zip using the server-side token."""
+    import urllib.request
+    gl_url = (PERSONAL_CFG.get("gitlab_url") or "").rstrip("/")
+    token = pathlib.Path(os.path.expanduser(
+        PERSONAL_CFG.get("gitlab_token_file", "~/.gitlab-token"))).read_text().strip()
+    req = urllib.request.Request(
+        f"{gl_url}/api/v4/projects/{pid}/repository/archive.zip",
+        headers={"PRIVATE-TOKEN": token})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()
+
+
 class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/stats":
@@ -574,6 +780,40 @@ class H(BaseHTTPRequestHandler):
         if self.path in ("/api/status", "/status"):
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.end_headers(); self.wfile.write(json.dumps(cached_status()).encode()); return
+        if self.path == "/api/projects" and feat("projects_tab"):
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.end_headers(); self.wfile.write(json.dumps(projects_data(), ensure_ascii=False).encode()); return
+        if self.path == "/api/personal" and feat("projects_tab") and feat("personal_projects"):
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.end_headers(); self.wfile.write(json.dumps(personal_data(), ensure_ascii=False).encode()); return
+        if self.path.startswith("/personal/gitlab/") and feat("projects_tab") and feat("personal_projects"):
+            pid = self.path.rsplit("/", 1)[-1].split("?")[0]
+            if pid.isdigit() and not _personal_demo():
+                try:
+                    data = gitlab_archive(pid)
+                    self.send_response(200); self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Disposition", f'attachment; filename="gitlab-project-{pid}.zip"')
+                    self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data); return
+                except Exception:
+                    self.send_response(502); self.end_headers(); self.wfile.write(b"archive fetch failed"); return
+            self.send_response(404); self.end_headers(); return
+        if self.path.startswith("/info/") and feat("projects_tab"):
+            name = pathlib.PurePosixPath(unquote(self.path[len("/info/"):]).split("?")[0]).name
+            if not name.lower().endswith((".zip", ".md", ".pdf")):
+                self.send_response(404); self.end_headers(); return
+            d = _latest_info_dir()
+            f = (d / name) if d else None
+            if not f or not f.is_file():
+                self.send_response(404); self.end_headers(); return
+            ctype = "application/zip" if name.lower().endswith(".zip") else ("application/pdf" if name.lower().endswith(".pdf") else "text/markdown; charset=utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(f.stat().st_size))
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.end_headers()
+            with open(f, "rb") as fh:
+                shutil.copyfileobj(fh, self.wfile, 1024 * 256)
+            return
         self.send_response(404); self.end_headers()
 
     def log_message(self, *a):

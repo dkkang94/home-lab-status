@@ -55,6 +55,14 @@ Proxmox VE 호스트, NAS, UPS, 그리고 그 전력 사용량을 한 페이지�
   썼는지 보여줍니다.
 - **링크 탭** — 서비스들의 내부 주소와 Tailscale 주소를 나란히 보여주는
   표로, 호스트 그룹순 정렬과 호스트별 필터를 지원합니다.
+- **Projects 탭** — 로컬에 모아 둔 소스 코드 프로젝트(예: 참고용으로 클론한
+  GitHub 저장소)를 탐색합니다. 왼쪽 폴더 트리, 검색·정렬, 프로젝트별 폴더와
+  마지막으로 받아둔 날짜, 날짜별 zip 백업과 컬렉션 README/PDF 색인의
+  원클릭 다운로드를 제공합니다.
+- **Personal project** — 본인의 GitLab(자체 호스팅)과 GitHub 프로젝트를 같은
+  표에 **Personal project**로 합쳐 GitLab/GitHub 그룹으로 보여주고, 마지막
+  활동 날짜와 아카이브 다운로드를 제공합니다(비공개 GitLab 아카이브는
+  서버가 토큰으로 대신 받아 주므로 브라우저 로그인이 필요 없습니다).
 - **서버 필터** — 서버 탭에서 전체 / Proxmox / NAS 선택.
 - **Open (local) / Open (Tailscale)** 버튼 — Tailscale IP가 설정된
   기기마다 표시되며, Tailscale 주소는 LAN 주소 아래에 나옵니다.
@@ -99,6 +107,8 @@ Proxmox VE 호스트, NAS, UPS, 그리고 그 전력 사용량을 한 페이지�
 - 선택: `curl`이 있는 Proxmox VE 호스트 (호스트/VM 통계와 전원 끄기용)
 - 선택: NAS SSH 접속 (NAS 전원 끄기용)
 - 선택: Tailscale (Tailscale 주소 열/버튼용으로만 필요)
+- 선택: 자체 호스팅 GitLab 및/또는 GitHub 계정 (Step 10의 Personal project
+  목록용)
 
 ## 설치
 
@@ -195,6 +205,8 @@ Tailscale)은 아래 설정 순서에서 단계별로 설치합니다. 각 단�
 - [ ] UPS 패널에 실제 값 표시, 또는 `features.ups`를 `false`로 설정 (Step 4)
 - [ ] 기기 1대 WOL 테스트, 기기 1대 전원 끄기 테스트 완료
 - [ ] NAS 전원 끄기용 SSH 키가 전용 키이고 sudo가 명령 제한됨 (Step 3)
+- [ ] Projects 탭에 컬렉션이 보이거나 `features.projects_tab`를 `false`로 둠 (Step 9)
+- [ ] GitLab 토큰 파일이 `chmod 600`이고 읽기 전용 스코프임 (Step 10)
 
 ## 설정 순서
 
@@ -223,6 +235,8 @@ Tailscale)은 아래 설정 순서에서 단계별로 설치합니다. 각 단�
 | `utility_import` | 6 | 집 전체 파일 무시. House–Lab 표 숨김 |
 | `links_tab` | 7 | 링크 탭 숨김. 페이지로 링크를 보내지 않음 |
 | `tailscale_buttons` | 8 | TS 주소 줄, Open (Tailscale) 버튼, 링크 탭의 Tailscale 열 숨김 |
+| `projects_tab` | 9 | Projects 탭 숨김; `/api/projects`, `/api/personal`, `/info/*`가 404 |
+| `personal_projects` | 10 | Personal project 그룹 생략; `/api/personal`과 GitLab 아카이브 프록시가 404 |
 
 ### Step 1 — 핵심 상태 페이지 (필수)
 
@@ -980,6 +994,82 @@ http://<status-server-tailscale-ip>:8898/
 
 - **건너뛰면:** 로컬 주소와 Open (local) 버튼만 표시됩니다.
 
+### Step 9 — Projects 탭 (선택)
+
+**기능 플래그:** `features.projects_tab` (`false`로 두면 Projects 탭이
+숨겨지고 관련 엔드포인트가 꺼집니다).
+
+Projects 탭은 *프로젝트 정보 백업*을 표시합니다. 로컬에 보관하는 소스 코드
+컬렉션(예: 참고용으로 클론한 GitHub 저장소)의 날짜별 스냅샷 폴더이며,
+가장 최신 날짜 폴더가 자동으로 사용됩니다.
+
+- **설정:** `projects.info_dir` — 날짜별 하위 폴더 `YYYY-MM-DD/`를 담는
+  폴더입니다. 각 폴더에는 `readme.md`, 프로젝트별 zip, `readme.pdf`가
+  들어갑니다. `projects.clones_dir`는 선택 사항으로, 지정하면 각
+  프로젝트의 마지막 fetch 날짜를 `<clones_dir>/<path>/.git/FETCH_HEAD`에서
+  읽습니다(없으면 `.git` 또는 폴더 수정 시각).
+- **readme.md 형식:** `Path | Project | Description | Repo | Commit | Zip |
+  Size` 열의 마크다운 표 하나와 선택 열 `Fetched`(`YYYY-MM-DD`)입니다.
+  `Project`는 마크다운 링크로 쓸 수 있고 아카이브 URL이 됩니다.
+  `Total: 96M` 같은 헤더 줄이 표시 총량을 정하고, 없으면 크기를 합산합니다.
+  번들 데모(`demo/projects-info/2026-01-15/`)가 형식의 완전한 예시이며
+  전부 가상의 프로젝트입니다.
+- **다운로드:** 각 행의 Download 버튼은 날짜 폴더의 해당 프로젝트 zip을,
+  README.md / PDF 버튼은 색인 파일을 제공합니다. 날짜 폴더 안의 `.zip`,
+  `.md`, `.pdf` 파일명만 제공되며 경로 이탈은 거부됩니다.
+
+**실행 위치: 상태 서버** — `projects.info_dir`를 백업 폴더(또는 처음
+확인용으로 데모 폴더)로 지정하고 재시작한 뒤 API를 확인합니다:
+
+```bash
+curl -s http://127.0.0.1:8898/api/projects | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['date'], d['count'], 'projects,', d['total'])"
+curl -sI http://127.0.0.1:8898/info/readme.pdf | head -3
+```
+
+**실행 위치: 브라우저 / 전력회사 웹사이트** — Projects 탭을 열고 트리에서
+폴더를 펼치고 프로젝트를 검색해 zip 하나를 받아 봅니다:
+
+```text
+http://<status-server-ip>:8898/
+```
+
+- **건너뛰면:** Projects 탭이 비어 있습니다. 완전히 숨기려면
+  `features.projects_tab: false`로 두세요.
+
+### Step 10 — Personal project: GitLab + GitHub (선택)
+
+**기능 플래그:** `features.personal_projects` (`false`로 두면 Personal
+project 그룹이 생략됩니다. Step 9의 탭이 필요합니다).
+
+자체 호스팅 GitLab 및/또는 GitHub의 본인 프로젝트가 Projects 표에
+**Personal project**로 나타나고, 트리에서 GitLab/GitHub 그룹으로 나뉘며
+마지막 활동 날짜가 표시됩니다. 프로젝트명은 프로젝트 페이지로 연결되고,
+Download는 소스 아카이브를 받습니다(GitLab 아카이브는 서버가 토큰으로
+대신 받아 주므로 비공개 프로젝트도 브라우저 로그인 없이 됩니다).
+
+- **설정:** `projects.personal.gitlab_url`(GitLab 기본 URL),
+  `projects.personal.gitlab_token_file`(`read_api` 스코프 개인 액세스
+  토큰 파일 경로), 및/또는 `projects.personal.github_user`(공개 저장소만,
+  토큰 불필요). 한쪽만 써도 됩니다. 결과는 10분 캐시됩니다.
+- **데모 모드:** `projects.personal.demo_file`을 지정하면 API를 호출하지
+  않고 JSON 파일의 예제 항목을 제공합니다(데모 설정과 스크린샷용).
+
+**실행 위치: 브라우저 / 전력회사 웹사이트** — GitLab 토큰을 만듭니다:
+GitLab → 아바타 → **Preferences → Access tokens → Add new token**,
+스코프는 **`read_api`**만 선택하고 토큰을 복사합니다.
+
+**실행 위치: 상태 서버** — 토큰을 서버 사용자만 읽을 수 있는 파일에
+저장하고 두 소스를 확인합니다:
+
+```bash
+umask 077
+printf '%s' '<paste-token>' > ~/.gitlab-token
+chmod 600 ~/.gitlab-token
+curl -s http://127.0.0.1:8898/api/personal | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d['items']), 'personal projects, errors:', d['errors'])"
+```
+
+- **건너뛰면:** Projects 탭에는 Step 9 컬렉션만 표시됩니다.
+
 ## 설정 레퍼런스 (`config.json`)
 
 설정 순서대로:
@@ -1001,6 +1091,11 @@ http://<status-server-tailscale-ip>:8898/
 | 6 | `lab_start_date` | 홈랩 에너지 로깅이 완전한 첫 날짜. 이전 날짜는 홈랩 % 미표시(부분 날짜 왜곡 방지). `null` = 항상 표시 |
 | 7 | `links[]` | 링크 탭용 `{name, host, internal, tailscale}` 행. 호스트 그룹순, 이름순 정렬 |
 | 8 | `devices[].tailscale_ip`, `links[].tailscale` | 기기와 링크별 Tailscale 주소/버튼. 비어 있거나 없으면 숨김 |
+| 9 | `projects.info_dir` | 날짜별 프로젝트 정보 백업 폴더(`YYYY-MM-DD/readme.md` + zip + `readme.pdf`); 최신 폴더 표시 |
+| 9 | `projects.clones_dir` | 선택: 로컬 클론 루트; `.git/FETCH_HEAD`에서 마지막 fetch 날짜 제공 |
+| 10 | `projects.personal.gitlab_url`, `projects.personal.gitlab_token_file` | 자체 호스팅 GitLab 기본 URL + 토큰 파일(`read_api`); GitLab 그룹과 아카이브 프록시 활성화 |
+| 10 | `projects.personal.github_user` | 공개 저장소가 Personal project 그룹에 합쳐지는 GitHub 사용자명 |
+| 10 | `projects.personal.demo_file` | 예제 개인 항목 JSON 파일; 지정 시 API 호출 없음(데모/스크린샷) |
 | — | `features.*` | 서브시스템별 ON/OFF 토글 (위 기능 토글 참고). 없으면 `true` |
 
 기기 필드: `name`, `type` (`proxmox` | `nas` | `server`), `host_group`
@@ -1108,6 +1203,9 @@ id의 대기 중 전원 끄기 플래그가 있으면 정확히 한 번 `powerof
 | `utility-daily.demo.json` | 데모 설정과 맞는 가상 집 전체 일별 합계 |
 | `docs/screenshot*.png` | 데모 스크린샷 (모든 데이터 가상) |
 | `utility-daily.example.json` | 집 전체 일별 합계 형식 예시 |
+| `demo/projects-info/` | Projects 탭용 가상 데모 프로젝트 컬렉션(readme.md, zip, readme.pdf) |
+| `demo/personal-demo.json` | 데모·스크린샷용 가상 Personal project 예제(GitLab/GitHub) |
+| `tests/test_projects.py` | Projects 탭 파서와 데모 데이터 테스트 |
 | `systemd/*.service` | 서버, 로거, 부팅 리포터 유닛 |
 
 ## 라이선스

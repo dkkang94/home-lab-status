@@ -65,15 +65,66 @@ a.open:hover{background:rgba(10,132,255,.32)}
 .vmFilterBar button{padding:7px 16px;border-radius:999px;border:0;background:rgba(255,255,255,.10);color:#e5e5ea;font-weight:600;cursor:pointer}
 .vmFilterBar button.sel{background:#0a84ff;color:#fff}
 .vmTable{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 18px}.vmCell{display:grid;grid-template-columns:110px 64px 1fr;gap:8px;align-items:center;font-size:14px;white-space:nowrap}.vmCell span:first-child{color:#aeb9cf}
+
+.projWrap{display:flex;gap:14px;align-items:flex-start}
+.projTree{width:240px;flex:none;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:10px 8px}
+.projTree .tnode{padding:5px 8px;border-radius:8px;cursor:pointer;font-size:13px;color:#e5e5ea;display:flex;justify-content:space-between;gap:6px}
+.projTree .tnode:hover{background:rgba(255,255,255,.08)}
+.projTree .tnode.sel{background:#0a84ff;color:#fff}
+.projTree .tnode .cnt{color:#8e8e93;font-size:12px}
+.projTree .tnode.sel .cnt{color:#d6e9ff}
+.projTree .tproj{padding:3px 8px 3px 30px;font-size:12px;color:#aeb9cf;cursor:pointer;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.projTree .tproj:hover{background:rgba(255,255,255,.08);color:#fff}
+.projTree .tog{width:16px;flex:none;text-align:center;color:#8e8e93}
+.projMain{flex:1;min-width:0}
+.projBar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.projBar input{flex:1;min-width:180px;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#fff;font-size:14px}
+.projBar select{padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#fff;font-size:14px}
+.projBar a.dl{padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.10);color:#e5e5ea;font-weight:600;font-size:13px;text-decoration:none}
+.projBar a.dl:hover{background:#0a84ff;color:#fff}
+#projTable .dlBtn{padding:4px 10px;border-radius:999px;background:rgba(48,209,88,.18);color:#30d158;font-weight:600;font-size:12px;text-decoration:none;white-space:nowrap}
+#projTable .dlBtn:hover{background:#30d158;color:#fff}
+#projTable a{color:#64b5ff;text-decoration:none}
+.projScroll{border-radius:18px}
+#projTable{table-layout:fixed;width:100%}
+#projTable th:nth-child(1){width:19%}
+#projTable th:nth-child(2){width:36%}
+#projTable th:nth-child(3){width:19%}
+#projTable th:nth-child(4){width:9%}
+#projTable th:nth-child(5){width:6%}
+#projTable th:nth-child(6){width:11%}
+#projTable td:nth-child(4),#projTable td:nth-child(5),#projTable th:nth-child(4),#projTable th:nth-child(5){white-space:nowrap}
+#projTable td:nth-child(4){font-variant-numeric:tabular-nums;font-size:13px}
+#projTable td{font-size:14px;vertical-align:top;word-break:break-word}
+#projTable .pSub{color:#8e8e93;font-size:12px;margin-top:2px;word-break:break-all}
 </style></head><body><div class=wrap>
-<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:10px"><div><h1 style='margin:0'>Home Lab Status</h1><div class=sub id=updated style="margin:4px 0 0">Checking…</div></div><div class=vmFilterBar style="justify-content:flex-end;margin:0"><span style="color:#aeb9cf;font-weight:600">VM view:</span><button id=vf-all class=sel onclick="setVmFilter('all')">All</button><button id=vf-running onclick="setVmFilter('running')">Running</button><button id=vf-stopped onclick="setVmFilter('stopped')">Stopped</button></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:10px;flex-wrap:wrap"><div><h1 style='margin:0'>Home Lab Status</h1><div class=sub id=updated style="margin:4px 0 0">Checking…</div></div><div class=tabBar style="margin:0"><button id=tab-servers class=sel onclick="setTab('servers')">Servers</button><button id=tab-links onclick="setTab('links')">Links</button><button id=tab-projects onclick="setTab('projects')">Projects</button></div><div class=vmFilterBar style="justify-content:flex-end;margin:0"><span style="color:#aeb9cf;font-weight:600">VM view:</span><button id=vf-all class=sel onclick="setVmFilter('all')">All</button><button id=vf-running onclick="setVmFilter('running')">Running</button><button id=vf-stopped onclick="setVmFilter('stopped')">Stopped</button></div></div>
 <div class=layout><div class=leftCol id=upsCol><div class=panel><div style='flex:1;min-width:260px'><b>UPS</b><table class=upsTable id=ups></table></div><div><canvas id=upsChart width=340 height=130 style='max-width:100%'></canvas><div class=detail style='text-align:center;font-size:12px'>Last 24h Power (W, est.)<br><span id=rateLegend></span></div><canvas id=dailyChart width=340 height=110 style="max-width:100%;margin-top:8px"></canvas><div id=dailyUsage style="margin-top:4px;font-size:12px"></div></div></div></div>
 <div style="flex:1;min-width:0">
-<div class=tabBar><button id=tab-servers class=sel onclick="setTab('servers')">Servers</button><button id=tab-links onclick="setTab('links')">Links</button></div>
 <div id=linksPanel style="display:none">
 <div class=vmFilterBar style="margin:0 0 10px" id=hostFilterBar><span style="color:#aeb9cf;font-weight:600">Host:</span></div>
 <table style="width:100%"><thead><tr><th>Host</th><th>Name</th><th>Internal</th><th class=tsCol>Tailscale</th></tr></thead><tbody id=linkRows></tbody></table>
 <div class=detail style="margin-top:8px;font-size:12px">Tailscale — : no direct Tailscale IP. The Internal address may still work over Tailscale through a LAN subnet route.</div></div>
+<div id=projectsPanel style="display:none">
+<div class=projWrap>
+<div class=projTree id=projTree></div>
+<div class=projMain>
+<div class=projBar>
+<input id=projSearch type=text placeholder="Search name, description, repo..." oninput="renderProjects()">
+<select id=projSort onchange="renderProjects()">
+<option value=name>Name</option>
+<option value=folder>Folder</option>
+<option value=sizeDesc>Size (large first)</option>
+<option value=sizeAsc>Size (small first)</option>
+</select>
+<a class=dl href="/info/readme.md">README.md</a>
+<a class=dl href="/info/readme.pdf">PDF</a>
+<span id=projMeta style="color:#aeb9cf;font-size:13px"></span>
+</div>
+<div class=projScroll><table id=projTable style="width:100%"><thead><tr><th>Project</th><th>Description</th><th>Repo</th><th>Commit</th><th>Size</th><th></th></tr></thead><tbody id=projRows></tbody></table></div>
+</div>
+</div>
+</div>
 <div id=serversPanel>
 <div class=vmFilterBar style="margin:0 0 10px"><span style="color:#aeb9cf;font-weight:600">Show:</span><button id=sf-all class=sel onclick="setServerFilter('all')">All</button><button id=sf-proxmox onclick="setServerFilter('proxmox')">Proxmox</button><button id=sf-nas onclick="setServerFilter('nas')">NAS</button></div>
 <table style="width:100%"><thead><tr><th>Device</th><th>Status</th><th>Address</th><th>Usage</th><th></th></tr></thead>
@@ -93,8 +144,55 @@ function renderLinks(){const links=(window.lastLinks||[]).filter(l=>hostFilter==
 function setTab(t){
  document.getElementById('serversPanel').style.display=t==='servers'?'':'none';
  document.getElementById('linksPanel').style.display=t==='links'?'':'none';
+ document.getElementById('projectsPanel').style.display=t==='projects'?'':'none';
+ document.getElementById('upsCol').style.display=(t==='projects'||F.ups===false)?'none':'';
  document.getElementById('tab-servers').classList.toggle('sel',t==='servers');
  document.getElementById('tab-links').classList.toggle('sel',t==='links');
+ document.getElementById('tab-projects').classList.toggle('sel',t==='projects');
+ if(t==='projects')loadProjects();
+}
+
+let projData=null, projFolder='all', projSource=''; const projOpen=new Set();
+function sizeNum(s){const m=String(s).match(/([0-9.]+)\s*([KMGT]?)/i);if(!m)return 0;const u={K:1e3,M:1e6,G:1e9,T:1e12}[m[2].toUpperCase()]||1;return parseFloat(m[1])*u;}
+async function loadProjects(){
+ if(projData){renderProjects();return;}
+ document.getElementById('projRows').innerHTML='<tr><td colspan=6>Loading...</td></tr>';
+ try{const r=await fetch('/api/projects');projData=await r.json();}catch(e){document.getElementById('projRows').innerHTML='<tr><td colspan=6>Failed to load projects.</td></tr>';return;}
+ if(F.personal_projects!==false){
+  try{const rp=await fetch('/api/personal');const pd=await rp.json();
+   (pd.items||[]).forEach(p=>{projData.projects.unshift({path:p.path,folder:'Personal project',name:p.name,arch:p.web,desc:p.desc||'—',repo:p.path,commit:p.branch,zip:'',size:'—',fetched:p.date,personal:true,source:p.source,ns:p.ns,pid:p.id,web:p.web,branch:p.branch});});
+   projData.personalErrors=pd.errors||[];
+  }catch(e){projData.personalErrors=['load failed'];}
+ }
+ buildTree();renderProjects();
+}
+function buildTree(){
+ const t=document.getElementById('projTree');const byF={};
+ projData.projects.forEach(p=>{(byF[p.folder]=byF[p.folder]||[]).push(p);});
+ let html=`<div class="tnode${projFolder==='all'?' sel':''}" onclick="setProjFolder('all')"><span>All projects</span><span class=cnt>${projData.projects.length}</span></div>`;
+ ['Personal project',...projData.folders].forEach(f=>{ if(!byF[f])return;
+  const list=(byF[f]||[]).slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const open=projOpen.has(f);
+  html+=`<div class="tnode${projFolder===f&&!projSource?' sel':''}"><span class=tog onclick="event.stopPropagation();toggleProjFolder('${f}')">${open?'▾':'▸'}</span><span style="flex:1" onclick="setProjFolder('${f}')">${f==='.'?'(top)':f}</span><span class=cnt>${list.length}</span></div>`;
+  if(open){ if(f==='Personal project'){ ['GitLab','GitHub'].forEach(src=>{ const sub=list.filter(p=>p.source===src); if(!sub.length)return; const gk=f+':'+src; const gopen=projOpen.has(gk);
+    html+=`<div class="tnode${projFolder===f&&projSource===src?' sel':''}" style="padding-left:24px"><span class=tog onclick="event.stopPropagation();toggleProjFolder('${gk}')">${gopen?'▾':'▸'}</span><span style="flex:1" onclick="setProjSource('${src}')">${src}</span><span class=cnt>${sub.length}</span></div>`;
+    if(gopen){sub.forEach(p=>{html+=`<div class=tproj style="padding-left:46px" title="${p.name}" onclick="jumpProject('${p.name.replace(/'/g,"\\'")}')">${p.name}</div>`;});}
+   }); } else {list.forEach(p=>{html+=`<div class=tproj title="${p.name}" onclick="jumpProject('${p.name.replace(/'/g,"\\'")}')">${p.name}</div>`;});} }
+ });
+ t.innerHTML=html;
+}
+function toggleProjFolder(f){projOpen.has(f)?projOpen.delete(f):projOpen.add(f);buildTree();}
+function setProjFolder(f){projFolder=f;projSource='';buildTree();renderProjects();}
+function setProjSource(src){projFolder='Personal project';projSource=src;buildTree();renderProjects();}
+function jumpProject(name){const s=document.getElementById('projSearch');s.value=name;renderProjects();}
+function renderProjects(){
+ if(!projData)return;
+ const q=document.getElementById('projSearch').value.trim().toLowerCase();
+ const sort=document.getElementById('projSort').value;
+ let list=projData.projects.filter(p=>(projFolder==='all'||p.folder===projFolder)&&(!projSource||p.source===projSource)&&(!q||(p.name+' '+p.desc+' '+p.repo+' '+p.folder+' '+(p.source||'')).toLowerCase().includes(q)));
+ list.sort((a,b)=>sort==='folder'?a.folder.localeCompare(b.folder)||a.name.localeCompare(b.name):sort==='sizeDesc'?sizeNum(b.size)-sizeNum(a.size):sort==='sizeAsc'?sizeNum(a.size)-sizeNum(b.size):a.name.localeCompare(b.name));
+ document.getElementById('projMeta').textContent=`${list.length} / ${projData.projects.length} · backup ${projData.date} · total ${projData.total}`+((projData.personalErrors&&projData.personalErrors.length)?` · personal: ${projData.personalErrors.join(', ')}`:'');
+ document.getElementById('projRows').innerHTML=list.map(p=>{ if(p.personal){ const dl=p.source==='GitLab'?`/personal/gitlab/${p.pid}`:`https://github.com/${p.repo}/archive/refs/heads/${p.branch}.zip`; return `<tr><td><a href="${p.web}" target=_blank rel=noopener>${p.name}</a><div class=pSub>${p.source} · ${p.ns}</div><div class=pSub>${p.fetched||''}</div></td><td>${p.desc}</td><td><a href="${p.web}" target=_blank rel=noopener>${p.repo}</a></td><td>${p.commit}</td><td>${p.size}</td><td><a class=dlBtn href="${dl}">Download</a></td></tr>`; } return `<tr><td>${p.arch?`<a href="${p.arch}" target=_blank rel=noopener>${p.name}</a>`:p.name}<div class=pSub>${p.folder==='.'?'(top)':p.folder}</div><div class=pSub>${p.fetched||''}</div></td><td>${p.desc}</td><td>${p.repo?`<a href="https://github.com/${p.repo}" target=_blank rel=noopener>${p.repo}</a>`:'local'}</td><td>${p.commit}</td><td>${p.size}</td><td><a class=dlBtn href="/info/${encodeURIComponent(p.zip)}">Download</a></td></tr>`; }).join('')||'<tr><td colspan=6>No matching projects.</td></tr>';
 }
 
 const ICONS={
@@ -155,7 +253,7 @@ async function wol(name,btn){btn.textContent='Sending';await fetch('/wol/'+encod
 async function load(){
  const d=await (await fetch("/api/status")).json(); window.lastDevices=d.devices; F=d.features||{};
  document.getElementById('upsCol').style.display=F.ups===false?'none':'';
- document.getElementById('tab-links').style.display=F.links_tab===false?'none':''; window.lastLinks=d.links||[];
+ document.getElementById('tab-links').style.display=F.links_tab===false?'none':''; document.getElementById('tab-projects').style.display=F.projects_tab===false?'none':''; window.lastLinks=d.links||[];
  if(JSON.stringify(d.host_groups||[])!==JSON.stringify(hostGroups)){hostGroups=d.host_groups||[];buildHostFilter();}
  renderLinks();
  document.getElementById('rateLegend').textContent=(d.usage||{}).rate_legend||'';
