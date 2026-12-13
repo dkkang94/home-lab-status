@@ -1011,8 +1011,10 @@ repos cloned for reference). The newest dated folder is used automatically.
 - **Comparing:** tick checkboxes in the folder tree (folder, GitLab/GitHub
   group, or single project) and the table shows only the ticked projects —
   handy for side-by-side comparison. **All Expanded** / **All Collapsed**
-  above the tree open or close every folder. Search and sorting still
-  apply on top of the ticked set.
+  above the tree open or close every folder. Below the tree, a **Repos**
+  checklist groups every repo by owner with the same expand/collapse
+  controls and a filter box; its checkboxes stay in sync with the tree.
+  Search and sorting still apply on top of the ticked set.
 - **Downloads:** each row's Download button serves that project's zip from
   the dated folder; the README.md / PDF buttons serve the index files.
   Only `.zip`, `.md`, and `.pdf` basenames inside the dated folder are

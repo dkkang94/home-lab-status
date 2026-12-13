@@ -79,6 +79,18 @@ a.open:hover{background:rgba(10,132,255,.32)}
 .treeBtns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
 .treeBtns button{flex:1;background:rgba(255,255,255,.1);color:#e5e5ea;border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:6px 4px;font-size:12px;cursor:pointer}
 .treeBtns button:hover{background:rgba(255,255,255,.18)}
+.repoList{margin-top:10px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px}
+.repoList h4{margin:0 0 6px;font-size:12px;color:#8e8e93;letter-spacing:.04em}
+.repoList input[type=text]{width:100%;box-sizing:border-box;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:8px;color:#e5e5ea;padding:6px 8px;font-size:12px;margin-bottom:6px}
+.repoRows{max-height:320px;overflow-y:auto}
+.repoRow{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:6px;font-size:12px;color:#e5e5ea}
+.repoRow:hover{background:rgba(255,255,255,.08)}
+.repoRow input[type=checkbox]{width:14px;height:14px;accent-color:#0a84ff;cursor:pointer;flex:none;margin:0}
+.repoRow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.repoGroup{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;font-size:12px;font-weight:600;color:#e5e5ea;cursor:pointer}
+.repoGroup:hover{background:rgba(255,255,255,.08)}
+.repoGroup input[type=checkbox]{width:14px;height:14px;accent-color:#0a84ff;cursor:pointer;flex:none;margin:0}
+.repoGroup .cnt{color:#8e8e93;font-size:11px;font-weight:400;margin-left:auto}
 .projTree .tproj{padding:3px 8px 3px 30px;font-size:12px;color:#aeb9cf;cursor:pointer;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .projTree .tproj:hover{background:rgba(255,255,255,.08);color:#fff}
 .projTree .tog{width:16px;flex:none;text-align:center;color:#8e8e93}
@@ -113,7 +125,7 @@ a.open:hover{background:rgba(10,132,255,.32)}
 <div class=detail style="margin-top:8px;font-size:12px">Tailscale — : no direct Tailscale IP. The Internal address may still work over Tailscale through a LAN subnet route.</div></div>
 <div id=projectsPanel style="display:none">
 <div class=projWrap>
-<div class=projTree><div class=treeBtns><button onclick="setAllExpanded(true)">All Expanded</button><button onclick="setAllExpanded(false)">All Collapsed</button></div><div id=projTree></div></div>
+<div class=projTree><div class=treeBtns><button onclick="setAllExpanded(true)">All Expanded</button><button onclick="setAllExpanded(false)">All Collapsed</button></div><div id=projTree></div><div class=repoList><h4>Repos</h4><div class=treeBtns><button onclick="setRepoExpanded(true)">All Expanded</button><button onclick="setRepoExpanded(false)">All Collapsed</button></div><input id=repoFilter type=text placeholder="Filter repos..." oninput="buildRepoList()"><div class=repoRows id=repoRows></div></div></div>
 <div class=projMain>
 <div class=projBar>
 <input id=projSearch type=text placeholder="Search name, description, repo..." oninput="renderProjects()">
@@ -198,6 +210,30 @@ function buildTree(){
  });
  t.innerHTML=html;
  t.querySelectorAll('input[data-ind]').forEach(i=>{i.indeterminate=true;});
+ buildRepoList();
+}
+const repoOpen=new Set();
+function repoOwner(p){const r=p.repo||'';const i=r.indexOf('/');return i>0?r.slice(0,i):'(local)';}
+function toggleRepoGroup(owner){repoOpen.has(owner)?repoOpen.delete(owner):repoOpen.add(owner);buildRepoList();}
+function setRepoExpanded(on){repoOpen.clear();if(on&&projData)projData.projects.forEach(p=>repoOpen.add(repoOwner(p)));buildRepoList();}
+function buildRepoList(){
+ if(!projData)return;
+ const q=(document.getElementById('repoFilter').value||'').trim().toLowerCase();
+ const byO={};
+ projData.projects.forEach(p=>{const o=repoOwner(p);(byO[o]=byO[o]||[]).push(p);});
+ let html='';
+ Object.keys(byO).sort((a,b)=>a.localeCompare(b)).forEach(o=>{
+  const list=byO[o].slice().sort((a,b)=>(a.repo||a.name).localeCompare(b.repo||b.name));
+  const shown=q?list.filter(p=>((p.repo||'')+' '+p.name+' '+p.folder).toLowerCase().includes(q)):list;
+  if(q&&!shown.length)return;
+  const open=q?true:repoOpen.has(o);
+  const keys=list.map(projKey).join('\u0001');
+  html+=`<div class=repoGroup><input type=checkbox${groupState(list)} onchange="toggleGroup('${escAttr(keys)}',this.checked)"><span onclick="toggleRepoGroup('${o.replace(/'/g,"\\'")}')">${open?'\u25be':'\u25b8'} ${o}</span><span class=cnt>${q?shown.length+' / ':''}${list.length}</span></div>`;
+  if(open){shown.forEach(p=>{const k=projKey(p);const label=p.repo||p.name;html+=`<div class=repoRow style="padding-left:24px"><input type=checkbox${projChecked.has(k)?' checked':''} onchange="toggleProject('${escAttr(k)}',this.checked)"><span title="${p.name} · ${p.folder}">${label}</span></div>`;});}
+ });
+ const el=document.getElementById('repoRows');
+ el.innerHTML=html||'<div class=repoRow>No repos.</div>';
+ el.querySelectorAll('input[data-ind]').forEach(i=>{i.indeterminate=true;});
 }
 function toggleProjFolder(f){projOpen.has(f)?projOpen.delete(f):projOpen.add(f);buildTree();}
 function jumpProject(name){const s=document.getElementById('projSearch');s.value=name;renderProjects();}
