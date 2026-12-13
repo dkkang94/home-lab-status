@@ -141,7 +141,8 @@ function setHostFilter(f){hostFilter=f;document.querySelectorAll('#hostFilterBar
 function buildHostFilter(){const bar=document.getElementById('hostFilterBar');bar.innerHTML='<span style="color:#aeb9cf;font-weight:600">Host:</span>'+[{id:'all',label:'All'},...hostGroups].map(g=>`<button data-host="${g.id}" class="${g.id===hostFilter?'sel':''}" onclick="setHostFilter('${g.id}')">${g.label}</button>`).join('');}
 function linkCell(u){return u?`<a href="${u}" target="_blank" rel="noopener">${u}</a>`:'<span style="color:#8e8e93">—</span>';}
 function renderLinks(){const links=(window.lastLinks||[]).filter(l=>hostFilter==='all'||l.host===hostFilter);document.querySelectorAll('.tsCol').forEach(e=>e.style.display=F.tailscale_buttons===false?'none':'');document.getElementById('linkRows').innerHTML=links.map(l=>`<tr><td><span class=pill style="background:rgba(94,92,230,.18);color:#a5a3ff">${hostLabel(l.host)}</span></td><td>${l.name}</td><td>${linkCell(l.internal)}</td><td class=tsCol>${linkCell(l.tailscale)}</td></tr>`).join('');}
-function setTab(t){
+let currentTab='servers';
+function setTab(t){ currentTab=t;
  document.getElementById('serversPanel').style.display=t==='servers'?'':'none';
  document.getElementById('linksPanel').style.display=t==='links'?'':'none';
  document.getElementById('projectsPanel').style.display=t==='projects'?'':'none';
@@ -252,7 +253,7 @@ async function poweroff(name,btn){if(!confirm(name+'  power off?'))return;if(!co
 async function wol(name,btn){btn.textContent='Sending';await fetch('/wol/'+encodeURIComponent(name),{method:'POST'});btn.textContent='Sent';setTimeout(()=>btn.textContent=btn.dataset.label,3000);}
 async function load(){
  const d=await (await fetch("/api/status")).json(); window.lastDevices=d.devices; F=d.features||{};
- document.getElementById('upsCol').style.display=F.ups===false?'none':'';
+ document.getElementById('upsCol').style.display=(F.ups===false||currentTab==='projects')?'none':'';
  document.getElementById('tab-links').style.display=F.links_tab===false?'none':''; document.getElementById('tab-projects').style.display=F.projects_tab===false?'none':''; window.lastLinks=d.links||[];
  if(JSON.stringify(d.host_groups||[])!==JSON.stringify(hostGroups)){hostGroups=d.host_groups||[];buildHostFilter();}
  renderLinks();
