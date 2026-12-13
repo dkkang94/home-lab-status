@@ -20,6 +20,11 @@ See the demo screenshots below.
 
 *The Links tab — Internal and Tailscale addresses side by side (fictional data).*
 
+![Projects tab](docs/screenshot-projects.png)
+
+*The Projects tab — folder tree, search, and downloads, with Personal
+project (GitLab/GitHub) merged in (fictional data).*
+
 ## Features
 
 - **Device status** — every configured device is pinged in parallel; online
