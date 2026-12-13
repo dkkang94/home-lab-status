@@ -58,8 +58,10 @@ project (GitLab/GitHub) merged in (fictional data).*
 - **Links tab** — a table of your services with Internal and Tailscale
   addresses side by side, sorted by host group, filterable by host.
 - **Projects tab** — browse a local collection of source-code projects
-  (e.g. GitHub repos you cloned for reference): folder tree on the left,
-  search and sorting, per-project folder + last-fetched date, and one-click
+  (e.g. GitHub repos you cloned for reference): a checkbox folder tree on
+  the left (check folders/projects to compare, with All checked / All
+  unchecked buttons), search and sorting, per-project folder +
+  last-fetched date, and one-click
   downloads of dated zip backups plus the collection's README/PDF index.
 - **Personal projects** — your own GitLab (self-hosted) and GitHub projects
   merged into the same table under **Personal project**, grouped by
@@ -1006,6 +1008,11 @@ repos cloned for reference). The newest dated folder is used automatically.
   `Total: 96M` sets the displayed total size; without it, sizes are summed.
   The bundled demo (`demo/projects-info/2026-01-15/`) is a complete,
   fictional example of the format.
+- **Comparing:** tick checkboxes in the folder tree (folder, GitLab/GitHub
+  group, or single project) and the table shows only the ticked projects —
+  handy for side-by-side comparison. **All checked** / **All unchecked**
+  above the tree toggle everything at once. Search and sorting still apply
+  on top of the ticked set.
 - **Downloads:** each row's Download button serves that project's zip from
   the dated folder; the README.md / PDF buttons serve the index files.
   Only `.zip`, `.md`, and `.pdf` basenames inside the dated folder are

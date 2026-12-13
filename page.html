@@ -73,6 +73,12 @@ a.open:hover{background:rgba(10,132,255,.32)}
 .projTree .tnode.sel{background:#0a84ff;color:#fff}
 .projTree .tnode .cnt{color:#8e8e93;font-size:12px}
 .projTree .tnode.sel .cnt{color:#d6e9ff}
+.projTree input[type=checkbox]{width:15px;height:15px;accent-color:#0a84ff;cursor:pointer;flex:none;margin:0}
+.projTree .tproj{display:flex;align-items:center;gap:6px}
+.projTree .tproj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.treeBtns{display:flex;gap:6px;margin-bottom:8px}
+.treeBtns button{flex:1;background:rgba(255,255,255,.1);color:#e5e5ea;border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:6px 4px;font-size:12px;cursor:pointer}
+.treeBtns button:hover{background:rgba(255,255,255,.18)}
 .projTree .tproj{padding:3px 8px 3px 30px;font-size:12px;color:#aeb9cf;cursor:pointer;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .projTree .tproj:hover{background:rgba(255,255,255,.08);color:#fff}
 .projTree .tog{width:16px;flex:none;text-align:center;color:#8e8e93}
@@ -107,7 +113,7 @@ a.open:hover{background:rgba(10,132,255,.32)}
 <div class=detail style="margin-top:8px;font-size:12px">Tailscale — : no direct Tailscale IP. The Internal address may still work over Tailscale through a LAN subnet route.</div></div>
 <div id=projectsPanel style="display:none">
 <div class=projWrap>
-<div class=projTree id=projTree></div>
+<div class=projTree><div class=treeBtns><button onclick="setAllChecked(true)">All checked</button><button onclick="setAllChecked(false)">All unchecked</button></div><div id=projTree></div></div>
 <div class=projMain>
 <div class=projBar>
 <input id=projSearch type=text placeholder="Search name, description, repo..." oninput="renderProjects()">
@@ -153,7 +159,13 @@ function setTab(t){ currentTab=t;
  if(t==='projects')loadProjects();
 }
 
-let projData=null, projFolder='all', projSource=''; const projOpen=new Set();
+let projData=null; const projOpen=new Set(); const projChecked=new Set(); let projCheckedInit=false;
+function projKey(p){return p.personal?('P:'+p.source+':'+(p.pid||p.repo)):(p.folder+'/'+p.name);}
+function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;');}
+function groupState(list){const n=list.filter(p=>projChecked.has(projKey(p))).length;return n===0?'':n===list.length?' checked':' data-ind=1';}
+function toggleProject(key,on){on?projChecked.add(key):projChecked.delete(key);buildTree();renderProjects();}
+function toggleGroup(keysStr,on){keysStr.split('\u0001').forEach(k=>{if(k)on?projChecked.add(k):projChecked.delete(k);});buildTree();renderProjects();}
+function setAllChecked(on){projChecked.clear();if(on)projData.projects.forEach(p=>projChecked.add(projKey(p)));buildTree();renderProjects();}
 function sizeNum(s){const m=String(s).match(/([0-9.]+)\s*([KMGT]?)/i);if(!m)return 0;const u={K:1e3,M:1e6,G:1e9,T:1e12}[m[2].toUpperCase()]||1;return parseFloat(m[1])*u;}
 async function loadProjects(){
  if(projData){renderProjects();return;}
@@ -165,32 +177,35 @@ async function loadProjects(){
    projData.personalErrors=pd.errors||[];
   }catch(e){projData.personalErrors=['load failed'];}
  }
+ if(!projCheckedInit){projData.projects.forEach(p=>projChecked.add(projKey(p)));projCheckedInit=true;}
  buildTree();renderProjects();
 }
 function buildTree(){
  const t=document.getElementById('projTree');const byF={};
  projData.projects.forEach(p=>{(byF[p.folder]=byF[p.folder]||[]).push(p);});
- let html=`<div class="tnode${projFolder==='all'?' sel':''}" onclick="setProjFolder('all')"><span>All projects</span><span class=cnt>${projData.projects.length}</span></div>`;
+ const allKeys=projData.projects.map(projKey).join('\u0001');
+ let html=`<div class=tnode><input type=checkbox${groupState(projData.projects)} onchange="toggleGroup('${escAttr(allKeys)}',this.checked)"><span style="flex:1">All projects</span><span class=cnt>${projData.projects.length}</span></div>`;
  ['Personal project',...projData.folders].forEach(f=>{ if(!byF[f])return;
   const list=(byF[f]||[]).slice().sort((a,b)=>a.name.localeCompare(b.name));
   const open=projOpen.has(f);
-  html+=`<div class="tnode${projFolder===f&&!projSource?' sel':''}"><span class=tog onclick="event.stopPropagation();toggleProjFolder('${f}')">${open?'▾':'▸'}</span><span style="flex:1" onclick="setProjFolder('${f}')">${f==='.'?'(top)':f}</span><span class=cnt>${list.length}</span></div>`;
+  const fkeys=list.map(projKey).join('\u0001');
+  html+=`<div class=tnode><input type=checkbox${groupState(list)} onchange="toggleGroup('${escAttr(fkeys)}',this.checked)"><span class=tog onclick="event.stopPropagation();toggleProjFolder('${f}')">${open?'\u25be':'\u25b8'}</span><span style="flex:1" onclick="toggleProjFolder('${f}')">${f==='.'?'(top)':f}</span><span class=cnt>${list.length}</span></div>`;
   if(open){ if(f==='Personal project'){ ['GitLab','GitHub'].forEach(src=>{ const sub=list.filter(p=>p.source===src); if(!sub.length)return; const gk=f+':'+src; const gopen=projOpen.has(gk);
-    html+=`<div class="tnode${projFolder===f&&projSource===src?' sel':''}" style="padding-left:24px"><span class=tog onclick="event.stopPropagation();toggleProjFolder('${gk}')">${gopen?'▾':'▸'}</span><span style="flex:1" onclick="setProjSource('${src}')">${src}</span><span class=cnt>${sub.length}</span></div>`;
-    if(gopen){sub.forEach(p=>{html+=`<div class=tproj style="padding-left:46px" title="${p.name}" onclick="jumpProject('${p.name.replace(/'/g,"\\'")}')">${p.name}</div>`;});}
-   }); } else {list.forEach(p=>{html+=`<div class=tproj title="${p.name}" onclick="jumpProject('${p.name.replace(/'/g,"\\'")}')">${p.name}</div>`;});} }
+    const skeys=sub.map(projKey).join('\u0001');
+    html+=`<div class=tnode style="padding-left:24px"><input type=checkbox${groupState(sub)} onchange="toggleGroup('${escAttr(skeys)}',this.checked)"><span class=tog onclick="event.stopPropagation();toggleProjFolder('${gk}')">${gopen?'\u25be':'\u25b8'}</span><span style="flex:1" onclick="toggleProjFolder('${gk}')">${src}</span><span class=cnt>${sub.length}</span></div>`;
+    if(gopen){sub.forEach(p=>{const k=projKey(p);html+=`<div class=tproj style="padding-left:46px"><input type=checkbox${projChecked.has(k)?' checked':''} onchange="toggleProject('${escAttr(k)}',this.checked)"><span title="${p.name}" onclick="jumpProject('${p.name.replace(/'/g,"\\'")}')">${p.name}</span></div>`;});}
+   }); } else {list.forEach(p=>{const k=projKey(p);html+=`<div class=tproj><input type=checkbox${projChecked.has(k)?' checked':''} onchange="toggleProject('${escAttr(k)}',this.checked)"><span title="${p.name}" onclick="jumpProject('${p.name.replace(/'/g,"\\'")}')">${p.name}</span></div>`;});} }
  });
  t.innerHTML=html;
+ t.querySelectorAll('input[data-ind]').forEach(i=>{i.indeterminate=true;});
 }
 function toggleProjFolder(f){projOpen.has(f)?projOpen.delete(f):projOpen.add(f);buildTree();}
-function setProjFolder(f){projFolder=f;projSource='';buildTree();renderProjects();}
-function setProjSource(src){projFolder='Personal project';projSource=src;buildTree();renderProjects();}
 function jumpProject(name){const s=document.getElementById('projSearch');s.value=name;renderProjects();}
 function renderProjects(){
  if(!projData)return;
  const q=document.getElementById('projSearch').value.trim().toLowerCase();
  const sort=document.getElementById('projSort').value;
- let list=projData.projects.filter(p=>(projFolder==='all'||p.folder===projFolder)&&(!projSource||p.source===projSource)&&(!q||(p.name+' '+p.desc+' '+p.repo+' '+p.folder+' '+(p.source||'')).toLowerCase().includes(q)));
+ let list=projData.projects.filter(p=>projChecked.has(projKey(p))&&(!q||(p.name+' '+p.desc+' '+p.repo+' '+p.folder+' '+(p.source||'')).toLowerCase().includes(q)));
  list.sort((a,b)=>sort==='folder'?a.folder.localeCompare(b.folder)||a.name.localeCompare(b.name):sort==='sizeDesc'?sizeNum(b.size)-sizeNum(a.size):sort==='sizeAsc'?sizeNum(a.size)-sizeNum(b.size):a.name.localeCompare(b.name));
  document.getElementById('projMeta').textContent=`${list.length} / ${projData.projects.length} · backup ${projData.date} · total ${projData.total}`+((projData.personalErrors&&projData.personalErrors.length)?` · personal: ${projData.personalErrors.join(', ')}`:'');
  document.getElementById('projRows').innerHTML=list.map(p=>{ if(p.personal){ const dl=p.source==='GitLab'?`/personal/gitlab/${p.pid}`:`https://github.com/${p.repo}/archive/refs/heads/${p.branch}.zip`; return `<tr><td><a href="${p.web}" target=_blank rel=noopener>${p.name}</a><div class=pSub>${p.source} · ${p.ns}</div><div class=pSub>${p.fetched||''}</div></td><td>${p.desc}</td><td><a href="${p.web}" target=_blank rel=noopener>${p.repo}</a></td><td>${p.commit}</td><td>${p.size}</td><td><a class=dlBtn href="${dl}">Download</a></td></tr>`; } return `<tr><td>${p.arch?`<a href="${p.arch}" target=_blank rel=noopener>${p.name}</a>`:p.name}<div class=pSub>${p.folder==='.'?'(top)':p.folder}</div><div class=pSub>${p.fetched||''}</div></td><td>${p.desc}</td><td>${p.repo?`<a href="https://github.com/${p.repo}" target=_blank rel=noopener>${p.repo}</a>`:'local'}</td><td>${p.commit}</td><td>${p.size}</td><td><a class=dlBtn href="/info/${encodeURIComponent(p.zip)}">Download</a></td></tr>`; }).join('')||'<tr><td colspan=6>No matching projects.</td></tr>';
