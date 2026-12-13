@@ -125,7 +125,7 @@ a.open:hover{background:rgba(10,132,255,.32)}
 <div class=detail style="margin-top:8px;font-size:12px">Tailscale — : no direct Tailscale IP. The Internal address may still work over Tailscale through a LAN subnet route.</div></div>
 <div id=projectsPanel style="display:none">
 <div class=projWrap>
-<div class=projTree><div class=treeBtns><button onclick="setAllExpanded(true)">All Expanded</button><button onclick="setAllExpanded(false)">All Collapsed</button></div><div id=projTree></div><div class=repoList><h4>Repos</h4><div class=treeBtns><button onclick="setRepoExpanded(true)">All Expanded</button><button onclick="setRepoExpanded(false)">All Collapsed</button></div><input id=repoFilter type=text placeholder="Filter repos..." oninput="buildRepoList()"><div class=repoRows id=repoRows></div></div></div>
+<div class=projTree><div class=treeBtns><button onclick="setAllExpanded(true)">All Expanded</button><button onclick="setAllExpanded(false)">All Collapsed</button></div><div id=projTree></div><div class=repoList><h4>Repos</h4><div class=treeBtns><button onclick="setAllRepos(true)">All checked</button><button onclick="setAllRepos(false)">All unchecked</button><button onclick="setRepoExpanded(true)">All Expanded</button><button onclick="setRepoExpanded(false)">All Collapsed</button></div><input id=repoFilter type=text placeholder="Filter repos..." oninput="buildRepoList()"><div class=repoRows id=repoRows></div></div></div>
 <div class=projMain>
 <div class=projBar>
 <input id=projSearch type=text placeholder="Search name, description, repo..." oninput="renderProjects()">
