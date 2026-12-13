@@ -23,8 +23,9 @@ Proxmox VE 호스트, NAS, UPS, 그리고 그 전력 사용량을 한 페이지�
 
 ![Projects 탭](docs/screenshot-projects.png)
 
-*Projects 탭 — 폴더 트리, 검색, 다운로드와 Personal project(GitLab/GitHub)
-통합 표시(전부 가상 데이터).*
+*Projects 탭 — 빠른 비교를 위한 체크박스 폴더 트리와 소유자별 Repos
+체크리스트, 검색, 다운로드와 Personal project(GitLab/GitHub) 통합
+표시(전부 가상 데이터).*
 
 ## 기능
 

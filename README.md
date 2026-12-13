@@ -22,7 +22,8 @@ See the demo screenshots below.
 
 ![Projects tab](docs/screenshot-projects.png)
 
-*The Projects tab — folder tree, search, and downloads, with Personal
+*The Projects tab — checkbox folder tree and owner-grouped Repos
+checklist for quick comparison, search, and downloads, with Personal
 project (GitLab/GitHub) merged in (fictional data).*
 
 ## Features
