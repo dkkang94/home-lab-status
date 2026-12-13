@@ -113,7 +113,7 @@ a.open:hover{background:rgba(10,132,255,.32)}
 <div class=detail style="margin-top:8px;font-size:12px">Tailscale — : no direct Tailscale IP. The Internal address may still work over Tailscale through a LAN subnet route.</div></div>
 <div id=projectsPanel style="display:none">
 <div class=projWrap>
-<div class=projTree><div class=treeBtns><button onclick="setAllChecked(true)">All checked</button><button onclick="setAllChecked(false)">All unchecked</button><button onclick="setAllExpanded(true)">All Expanded</button><button onclick="setAllExpanded(false)">All Collapsed</button></div><div id=projTree></div></div>
+<div class=projTree><div class=treeBtns><button onclick="setAllExpanded(true)">All Expanded</button><button onclick="setAllExpanded(false)">All Collapsed</button></div><div id=projTree></div></div>
 <div class=projMain>
 <div class=projBar>
 <input id=projSearch type=text placeholder="Search name, description, repo..." oninput="renderProjects()">
@@ -165,7 +165,6 @@ function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;'
 function groupState(list){const n=list.filter(p=>projChecked.has(projKey(p))).length;return n===0?'':n===list.length?' checked':' data-ind=1';}
 function toggleProject(key,on){on?projChecked.add(key):projChecked.delete(key);buildTree();renderProjects();}
 function toggleGroup(keysStr,on){keysStr.split('\u0001').forEach(k=>{if(k)on?projChecked.add(k):projChecked.delete(k);});buildTree();renderProjects();}
-function setAllChecked(on){projChecked.clear();if(on)projData.projects.forEach(p=>projChecked.add(projKey(p)));buildTree();renderProjects();}
 function setAllExpanded(on){projOpen.clear();if(on){projData.folders.forEach(f=>projOpen.add(f));projOpen.add('Personal project');projOpen.add('Personal project:GitLab');projOpen.add('Personal project:GitHub');}buildTree();}
 function sizeNum(s){const m=String(s).match(/([0-9.]+)\s*([KMGT]?)/i);if(!m)return 0;const u={K:1e3,M:1e6,G:1e9,T:1e12}[m[2].toUpperCase()]||1;return parseFloat(m[1])*u;}
 async function loadProjects(){

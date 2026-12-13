@@ -59,8 +59,8 @@ project (GitLab/GitHub) merged in (fictional data).*
   addresses side by side, sorted by host group, filterable by host.
 - **Projects tab** — browse a local collection of source-code projects
   (e.g. GitHub repos you cloned for reference): a checkbox folder tree on
-  the left (check folders/projects to compare, with All checked / All
-  unchecked buttons), search and sorting, per-project folder +
+  the left (check folders/projects to compare), search and sorting,
+  per-project folder +
   last-fetched date, and one-click
   downloads of dated zip backups plus the collection's README/PDF index.
 - **Personal projects** — your own GitLab (self-hosted) and GitHub projects
@@ -1010,9 +1010,8 @@ repos cloned for reference). The newest dated folder is used automatically.
   fictional example of the format.
 - **Comparing:** tick checkboxes in the folder tree (folder, GitLab/GitHub
   group, or single project) and the table shows only the ticked projects —
-  handy for side-by-side comparison. **All checked** / **All unchecked**
-  above the tree toggle everything at once, and **All Expanded** /
-  **All Collapsed** open or close every folder. Search and sorting still
+  handy for side-by-side comparison. **All Expanded** / **All Collapsed**
+  above the tree open or close every folder. Search and sorting still
   apply on top of the ticked set.
 - **Downloads:** each row's Download button serves that project's zip from
   the dated folder; the README.md / PDF buttons serve the index files.
